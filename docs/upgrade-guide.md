@@ -1,0 +1,197 @@
+# 升级与部署指南
+
+本文说明新增 `net10.0`、Swagger 文档登录和文档缓存后的接入与迁移行为。旧目标框架仍保留在包中，但保留目标框架不代表 `netcoreapp3.1` 或 `net5.0` 重新获得 Microsoft 的运行时安全支持。
+
+## 第二批可选功能
+
+- XML 注释聚合、离线导出和契约门禁均为显式启用，不改变已有认证、Token 存储与缓存行为。
+- `IncludeXmlCommentsFromAssemblies` 默认要求相关 XML 存在，并严格诊断 inheritdoc 缺目标与循环；程序集须启用 XML 文档生成并随应用交付。原 `IncludeXmlComments` 仍可使用。
+- `ExportSwaggerAsync` 默认生成四种格式，Swagger 2 会降级为单示例；HTTP `PreSerializeFilters` 不参与导出，交付用 URL 等修改放入 `TransformDocument`。
+- 契约门禁要求稳定且唯一的 `operationId`；示例 Controller 已设置路由名称。维护者需要自己批准契约基线，工具不会自动更新基线。
+
+完整用法与限制见[文档交付指南](document-delivery.md)。
+
+## 第一批功能迁移
+
+- `ShowAuthorizeInfo()` 推导更严格：无参数入口只在唯一方案时自动选择。多个方案配置 `DefaultSecurityScheme`、`AuthenticationSchemeMappings` 或 `RequirementsSelector`；未定义或歧义方案会报出具体接口。Policy 与 OAuth scopes 分离，通过 `MapPolicyScopes` 明确映射。`AllowAnonymous` 覆盖全局 security，已有操作声明和 401/403 保留。
+- `ShowEnumMetadata()` 可独立启用，按序列化契约生成机器可读名称/描述。别名只保留声明顺序第一项；字符串转换器行为沿用宿主。UInt64 大整数以无损数字写入和恢复；不向文档暴露内部标记。
+- `AddSwaggerExamples` 注册 DTO 默认或操作专用 Provider，`EnableExamples` 启用生成。请求/响应特性分别为 `SwaggerRequestExample` / `SwaggerResponseExample`。每次生成建立一个作用域；缓存命中不会重新执行 Provider。所有 Provider 放入一次注册回调中。
+- Swagger 2 使用 `SwaggerExamplesMode.Single`，优先 `default`，否则按名称 Ordinal 排序取第一项。`UseSwaggerEx` 会在 Swagger 2 输出前降级命名示例；直接使用 `UseSwagger` 时应显式选择 Single。省略的示例有日志说明。
+- Token v3 键不读取旧记录。**升级后需重新输入 API Token**，新旧配置入口默认按文档隔离。同名方案不会跨文档自动共享；只有显式 `ShareBetweenDocuments = true` 才共用 UI 路径下的记录。Session 模式完全不访问 localStorage。
+- .NET 6 基础 Minimal API 使用显式结果元数据、手动表单读取，保留旧 Versioning 包；完整版本路由与 TypedResults 验收范围为 .NET 10。`WithSwaggerApiGroup` 同时支持 Controller/Minimal API 混合文档，MVC 包装不会改写 Minimal API 结果。
+
+本次复查修复：多示例匹配支持路由约束、可选参数和复合路径；未提供 CLR 类型的响应保留声明并跳过默认 Provider，显式 Provider 仍可提供示例。OAuth2 使用专用授权动作保存和恢复 token 与选中 flow，切换文档后迟到的 token 响应不会写入新文档。Minimal API 示例的上传返回命名 DTO；使用 `TypedResults` 暴露响应模型时，请采用合法且稳定的 Schema 名称，匿名类型默认名称可能无法通过 OpenAPI 读取器校验。
+
+完整配置及可运行示例见 [README](../README.md#授权文档映射)，本批独立证据见 [batch-a-status.md](batch-a-status.md)。此前修复证据保留在原状态清单中。
+
+## OAuth 存储安全修复
+
+OAuth 授权状态改为按白名单持久化：保留方案/选中 flow、scopes、clientId 和标准 Token 字段（`access_token`、`token_type`、`expires_in`、`expires_at`、`scope`、`refresh_token`、`id_token`）。不会保存换取 Token 的 clientSecret、用户名/密码、授权码、PKCE verifier 或自定义 Token 响应字段；页面内授权请求仍可使用用户本次输入的凭据。
+
+保持现有 v3 存储键。加载插件时清理所选存储中当前 UI 路径、已配置方案的 OAuth 记录，包括未选中的文档；删除原始凭据后，兼容的已有 Token 和选中 flow 可继续恢复。其他 UI 路径与非托管方案不受本插件管理；Session 模式不会访问或清理 localStorage。v1/v2 等无文档归属的旧记录仍不恢复。
+
+Logout 会按方案作废退出前已发起的 OAuth token 请求及授权弹窗结果；迟到结果不能重新授权或重建存储记录。其他方案的请求继续工作，退出后主动发起的新授权可以正常完成。此行为针对 Swagger UI 的业务 API 授权，与 Swagger 文档登录 Cookie 的服务端会话撤销分开。
+
+修复范围与本地验证见 [oauth-security-fixes.md](oauth-security-fixes.md)。
+
+## 目标框架与 API Versioning
+
+| 目标框架 | API Versioning ApiExplorer 包和 API |
+| --- | --- |
+| `netstandard2.0` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 4.1.0 |
+| `netcoreapp3.1` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 4.2.0 |
+| `net5.0`、`net6.0` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 5.0.0 |
+| `net10.0` | `Asp.Versioning.Mvc.ApiExplorer` 10.2.1，命名空间为 `Asp.Versioning` |
+
+旧目标沿用 `AddApiVersioning(...)` 和 `AddVersionedApiExplorer(...)`：
+
+```csharp
+services.AddApiVersioning(options =>
+{
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;
+});
+services.AddVersionedApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
+
+services.AddSwaggerEx(options => options.EnableApiVersion = true);
+```
+
+在 `net10.0` 中使用 `Asp.Versioning.Mvc.ApiExplorer` 的 builder API：
+
+```csharp
+using Asp.Versioning;
+
+builder.Services.AddApiVersioning(options =>
+{
+    options.DefaultApiVersion = new Asp.Versioning.ApiVersion(1, 0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;
+}).AddMvc().AddApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
+
+builder.Services.AddSwaggerEx(options => options.EnableApiVersion = true);
+```
+
+不要在同一个目标框架中混用两套 API。`net10.0` 的完整分组、版本、安全方案和登录配置见 [Bing.Samples.Api_v10](../samples/Bing.Samples.Api_v10/Program.cs)。
+
+Swashbuckle 7.3.2 的 netstandard Swagger UI 资产调用旧 `IHostingEnvironment` 静态中间件构造函数，无法直接在 3.1/5 运行。本库的 `UseSwaggerEx` 在这两个目标下使用 `LegacySwaggerUI` 适配，继续使用 7.3.2 的嵌入模板、脚本和公开 UI 配置，通过当前框架注册静态文件中间件；现代目标仍使用原 UI 中间件。单独绕过 `UseSwaggerEx` 调用上游 `UseSwaggerUI` 不受此适配保护。
+
+请将文档生成配置和缓存开关放在 `AddSwaggerEx`。保留 `UseSwaggerEx` 回调，但如果生成器已提前解析，修改分组、版本、枚举、响应包装或 `AddSwaggerGenAction` 会抛出明确异常；修改 `EnableCached` 必须回到服务注册阶段。UI 与请求管道配置仍可使用 `UseSwaggerEx`。
+
+## 文档登录行为
+
+只有当 `SwaggerAuthorizations` 至少有一个账号时，`UseSwaggerEx` 才启用文档登录。它使用命名认证方案 `Bing.Swashbuckle`，不会设置或替换宿主的默认认证方案，也不会为业务 API 自动添加授权。启用后，未登录的 Swagger UI 跳转到登录页，实际 OpenAPI JSON/YAML 文档路由返回 401；业务 API 的认证和授权仍由宿主配置。
+
+登录页 GET 会建立防伪 Cookie 并输出 `__RequestVerificationToken` 隐藏字段。登录 POST 必须携带这个字段和浏览器收到的防伪 Cookie；缺失或无效时返回 400。错误账号密码返回 401。GET `/logout` 只显示包含防伪字段的确认表单；只有携带有效防伪令牌的 POST 才会登出并删除服务端会话。
+
+401 页面保留用户名并清空密码，用户可以直接重试。默认按来源 IP 计算 5 分钟内的 5 次失败，随后锁定 5 分钟（429 + `Retry-After`）；成功登录清除此来源的失败计数。`Authorization.LoginFailureLimit`、`LoginFailureWindow`、`LoginLockoutDuration` 可调整，限制设为 0 可交由宿主处理。`MaxTrackedLoginClients` 默认 1024，达到容量时新来源暂时返回 429；这些状态仅在单个实例内生效。共享出口用户会共用计数，多实例或特殊网络场景应在网关配置适当策略。
+
+认证日志事件为成功 1000、失败 1001、限流 1002、退出 1003、防伪拒绝 1004；不输出密码和凭据。反向代理需要按下文配置信任来源，限流读取 `RemoteIpAddress`，不会直接信任任意 `X-Forwarded-For`。
+
+默认文档 Cookie 名为 `SWAGGER_AUTH_COOKIE`，HttpOnly、SameSite=Lax，`SecurePolicy=SameAsRequest`，绝对有效期为 8 小时且不滑动续期。未登录时无法通过 UI 或文档请求获得 Swagger 文档会话。旧版 Cookie 及 `SwaggerAuthorizationUser.Token` 不再作为文档登录凭据；部署新版后用户需要重新登录。Token 属性为兼容保留，不应再用于授权。
+
+示例项目含本地演示账号默认值 `swagger` / `swagger-demo`，仅供本机启动示例。实际部署时请从环境变量、User Secrets 或密钥管理服务读取账号密码，不要复制示例默认值。
+
+## 会话存储与多实例部署
+
+默认 `MemorySwaggerAuthorizationSessionStore` 只在当前应用进程内保存票据；进程重启后旧 Cookie 对应的服务端会话不存在，因此用户需要重新登录。
+
+多实例或需要跨重启保留会话的部署可自行实现公开接口 `ISwaggerAuthorizationSessionStore`，该接口继承 ASP.NET Core `ITicketStore`。在调用 `AddSwaggerEx` 前注册实现，避免默认的 `TryAddSingleton` 再次注册：
+
+```csharp
+using Bing.Swashbuckle;
+using Bing.Swashbuckle.Core.Authorization;
+using Microsoft.Extensions.DependencyInjection;
+
+static void AddSwaggerServices(
+    IServiceCollection services,
+    ISwaggerAuthorizationSessionStore sharedStore,
+    string userName,
+    string password)
+{
+    services.AddSingleton<ISwaggerAuthorizationSessionStore>(sharedStore);
+    services.AddSwaggerEx(options =>
+        options.SwaggerAuthorizations.Add(new SwaggerAuthorizationUser(userName, password)));
+}
+```
+
+宿主提供的共享存储必须实现 `ITicketStore` 的 `StoreAsync`、`RetrieveAsync`、`RenewAsync` 和 `RemoveAsync`。它应按票据 `AuthenticationProperties.ExpiresUtc` 设置绝对过期，禁止滑动延长原始到期时间，并在 `RemoveAsync` 后立即拒绝已退出的票据。
+
+所有实例还需共享 ASP.NET Core Data Protection key ring 和相同的 ApplicationName/保护配置，并使用相同的 Cookie 名称、认证方案和会话存储。只共享 Cookie 加密密钥而不共享票据存储，或只共享票据而不共享 key ring，都不足以让 Cookie 在其他实例上工作。
+
+## 路由、PathBase 与反向代理
+
+`RoutePrefix` 是 UI 路径，默认为 `swagger`；它与文档路由相互独立。Swashbuckle 7.3.2 的默认文档模板为：
+
+```text
+swagger/{documentName}/swagger.{extension:regex(^(json|ya?ml)$)}
+```
+
+这个模板匹配 JSON、YAML 和 YML 文件。自定义文档路由要改 `SwaggerOptions.RouteTemplate`，认证中间件会按实际模板保护文档路由：
+
+```csharp
+builder.Services.AddSwaggerEx(options =>
+{
+    options.RoutePrefix = "docs";
+    options.UseSwaggerAction = swagger =>
+        swagger.RouteTemplate = "openapi/{documentName}.{extension:regex(^(json|ya?ml)$)}";
+});
+```
+
+该例 UI 为 `/docs/index.html`，`v1` 文档为 `/openapi/v1.json`、`/openapi/v1.yaml` 或 `/openapi/v1.yml`。设置 `RoutePrefix = ""` 会把 UI 挂在 `/`，根路径、首页和 UI 资源仍受文档登录保护；确认它不会与宿主首页路由冲突。`UseInternalResources()` 和 `UseTranslate()` 会使用当前 UI 前缀下的相对 `resources` URL；自定义前缀时不需要把脚本路径写死为 `/swagger/resources`。
+
+根前缀的 `index.js` 和配置的 `SwaggerDocumentUrlsPath` 同样受保护。文档授权执行模板约束，只匹配实际 GET 文档请求，类似 `.txt` 或业务 POST 不会被文档规则误拦截。只接受 YAML 的模板会生成 YAML UI 地址；模板还包含无法自动推导的必填参数时，通过 `SwaggerEndpoint` 手动指定地址。
+
+若应用挂载于 `/tenant`，宿主或代理必须正确设置 `Request.PathBase`，Swagger UI 资源与登录跳转才能带上该前缀。反向代理终止 TLS 时，需在 `UseSwaggerEx` 之前执行 `UseForwardedHeaders`，让 `SameAsRequest` 能读取原始 HTTPS 协议。只信任已配置的代理或网段：
+
+```csharp
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
+
+var forwardedHeaders = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedHeaders.KnownProxies.Add(IPAddress.Parse("10.0.0.10"));
+
+app.UseForwardedHeaders(forwardedHeaders);
+app.UsePathBase("/tenant"); // 仅当应用收到的 Request.Path 仍含此前缀时使用
+app.UseSwaggerEx();
+```
+
+不要为了方便清空 `KnownProxies`/`KnownNetworks` 并接受任意来源的 forwarded headers。若代理已剥除前缀，需用与代理映射一致的宿主配置设置 `PathBase`，不能假设 `UseForwardedHeaders` 会自动处理 `X-Forwarded-Prefix`。
+
+## API Token 存储
+
+Swagger 登录 Cookie 只控制是否能读取 UI 和 OpenAPI 文档；`UseTokenStorage` 保存的是 Swagger UI 中为业务 API 输入的 Bearer/API Key 状态，两者分开管理。
+
+`UseTokenStorage("Bearer", WebCacheType.Session)` 只读写 `sessionStorage`，每个标签页使用自己的会话存储；`WebCacheType.Local` 只读写 `localStorage`，会跨浏览器重启保留。该功能需启用自定义首页，且名称必须与 `AddSecurityDefinition` 的名称一致。新版不会恢复旧版本的 localStorage 授权数据；用户需要在 UI 重新授权。现有 `requestInterceptor`、Swagger UI 插件和异步 `onComplete` 回调会保留。宿主仍负责业务 API Token 的签发、验证与撤销。
+
+## 文档缓存
+
+用 `SwaggerExOptions.EnableCached = true` 启用缓存。若宿主直接使用 Swashbuckle 注册，需在 `AddSwaggerGen` 后调用 `AddSwaggerCaching()`。同步和异步生成器共享同一缓存，缓存状态限定于各自 DI 容器；键包括文档名、Host、BasePath 和 ApiExplorer 版本。生成结果保存为 OpenAPI 3 JSON 快照，命中时反序列化为独立文档对象，因此 `PreSerializeFilters` 的请求级修改不会泄漏到其他请求。
+
+`AddSwaggerCaching(options => ...)` 可配置 `Capacity`（默认 256 个已完成快照）和 `EntryLifetime`（生成后默认绝对 30 分钟）。超出容量淘汰最久未访问项，ApiExplorer 新版本移除旧版本；正在生成的不同键不受此容量淘汰，仍由宿主控制请求并发。失效由访问触发，未设置后台清扫定时器。
+
+从 DI 取得 `ISwaggerDocumentCache`，调用 `Invalidate(documentName)` 清除该文档全部变体，或 `Clear()` 清除当前应用缓存。已经开始的请求可以完成，但不会重新填回已删除的条目；失败结果不缓存。配置示例见 [README 文档缓存](../README.md#文档缓存)。
+
+不要使用该缓存提供按当前用户、租户或请求数据变化的文档。它有 JSON 序列化和还原成本，小型文档不保证比直接生成更快，请在有代表性的文档和流量下测量。
+
+## 依赖版本与验证
+
+新增的 F10 SDK 工具以仓库脚本交付，核心包 API、五目标和发布版本不变。`.NET 10` 示例的 Echo/Upload 改用具名响应 DTO，保持 JSON 字段，并新增分页/可空/错误响应端点。客户端生成不恢复 Swagger UI Token，也不携带文档登录 Cookie；凭据由调用应用提供。工具版本、可选表单模板、TypeScript 错误/大整数边界及输出目录再生约定见 [SDK 生成指南](sdk-generation.md)。
+
+依赖仍使用 Swashbuckle.AspNetCore 7.3.2 和 OpenAPI 1.x。NuGet 审计发现 Microsoft.OpenApi.Readers 低于 1.6.30 易受 YAML 别名展开导致的拒绝服务影响；修复版本为 1.6.30，公告评级为 High：[GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)。因此 Readers/OpenAPI 固定到 1.6.30；没有因此升级到 Swashbuckle 10，也没有更改 Bing.Extensions.Swashbuckle 发布版本号。
+
+构建、net6/net10 测试、Node 授权存储测试、NuGet audit、pack 和 package consumer 命令见 [README 本地验证](../README.md#本地验证)。CI workflow 见 `.github/workflows/verify.yml`；CI 结果以实际 workflow 运行记录为准。
+
+可重复浏览器回归位于 `tests/browser`，使用固定 Playwright 版本和 npm lockfile，CI 在独立 Chromium 作业运行。它在 1365x900 和 390x844 视口覆盖错误登录恢复、授权、Try it out、异步拦截器、刷新恢复、清除存储、空文件上传、退出及旧 Cookie 重放拒绝。本机 Edge 两种存储模式已通过，除预期错误登录的 401 外无控制台错误/警告；外部 CI 待实际运行。
+
+本批固定规模性能探针及原始证据位置见 [batch-a-status.md](batch-a-status.md)。50 条路径、40 次迭代的快照恢复仍比直接生成更慢，缓存默认关闭；该结果不构成性能承诺。此前探针数据保留在 repair-status.md。
