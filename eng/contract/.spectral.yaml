@@ -1,0 +1,19 @@
+extends: [[spectral:oas, off]]
+rules:
+  oas2-schema: error
+  oas3-schema: error
+  oas2-valid-schema-example: error
+  oas3-valid-schema-example: error
+  oas2-valid-media-example: error
+  oas3-valid-media-example: error
+  oas3-examples-value-or-externalValue: error
+  oas2-operation-security-defined: error
+  oas3-operation-security-defined: error
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-operationId-valid-in-url: error
+  operation-success-response: error
+  path-params: error
+  operation-parameters: error
+  path-not-include-query: error
+  path-keys-no-trailing-slash: error

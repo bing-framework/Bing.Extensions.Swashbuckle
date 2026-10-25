@@ -1,0 +1,30 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Approved test fixture", "version": "1.0" },
+  "paths": {
+    "/items": {
+      "post": {
+        "operationId": "createItem",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "note": { "type": "string" },
+              "state": { "type": "string", "enum": ["draft", "active"] }
+            }
+          } } }
+        },
+        "responses": { "200": { "description": "Created" } }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "responses": { "200": { "description": "Healthy" } }
+      }
+    }
+  }
+}
