@@ -1,0 +1,14 @@
+{
+  "name": "bing-swashbuckle-sdk-consumer-typescript",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Compile and exercise generated TypeScript clients against the local sample API.",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "test": "npm run build && node ../../artifacts/sdk/typescript-consumer/tests/SdkConsumer.TypeScript/Program.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.7",
+    "typescript": "5.9.3"
+  }
+}

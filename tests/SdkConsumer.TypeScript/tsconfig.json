@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "rootDir": "../..",
+    "outDir": "../../artifacts/sdk/typescript-consumer",
+    "strict": true,
+    "noEmitOnError": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "Program.ts",
+    "../../artifacts/sdk/typescript/Demov1.ts",
+    "../../artifacts/sdk/typescript/Demov2.ts",
+    "../../artifacts/sdk/typescript/Minimalv1.ts",
+    "../../artifacts/sdk/typescript/Minimalv2.ts"
+  ]
+}
