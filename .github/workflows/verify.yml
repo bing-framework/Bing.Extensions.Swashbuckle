@@ -1,0 +1,220 @@
+name: Build, regression and package validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [netstandard2.0, netcoreapp3.1, net5.0, net6.0, net10.0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -c Release -f ${{ matrix.framework }}
+  modern-tests:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        framework: [net6.0, net10.0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - run: dotnet test tests/Bing.Extensions.Swashbuckle.Tests/Bing.Extensions.Swashbuckle.Tests.csproj -c Release -f ${{ matrix.framework }} --filter 'Category!=PerformanceProbe' --logger trx --results-directory artifacts/tests
+      - if: matrix.framework == 'net6.0'
+        run: dotnet build samples/Bing.Samples.MinimalApi_v6/Bing.Samples.MinimalApi_v6.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.framework }}
+          path: artifacts/tests
+  javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/javascript/*.test.cjs
+  enum-sdk:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - shell: pwsh
+        run: ./eng/verify-enum-sdk.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: enum-sdk-results
+          path: artifacts/enum-sdk
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: dotnet build samples/Bing.Samples.Api_v10/Bing.Samples.Api_v10.csproj -c Release
+      - run: npm ci
+        working-directory: tests/browser
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests/browser
+      - run: npm test
+        working-directory: tests/browser
+      - shell: pwsh
+        run: ./eng/export-documents.ps1 -OutputDirectory artifacts/offline
+      - run: node tests/browser/offline.cjs artifacts/offline artifacts/offline-browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-results
+          path: |
+            artifacts/browser
+            artifacts/offline-browser
+  client-sdk:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - shell: pwsh
+        run: ./eng/verify-sdk.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: client-sdk-results
+          path: artifacts/sdk
+  contracts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - shell: pwsh
+        run: ./eng/contract/install-tools.ps1
+      - run: node --test tests/contract/contract.test.cjs
+      - run: npm audit --audit-level=high
+        working-directory: eng/contract
+      - shell: pwsh
+        run: ./eng/export-documents.ps1 -OutputDirectory artifacts/openapi
+      - run: node --test tests/contract/export.test.cjs
+      - shell: pwsh
+        run: ./eng/export-documents.ps1 -OutputDirectory artifacts/swagger2 -Swagger2
+      - run: node eng/contract/check.cjs --current artifacts/swagger2 --output artifacts/contracts-swagger2
+      - shell: pwsh
+        run: |
+          # 只读取维护者显式提供的基线，不从当前导出自动建立批准基线。
+          if (Test-Path contracts/baseline -PathType Container) {
+            node eng/contract/check.cjs --current artifacts/openapi --baseline contracts/baseline --output artifacts/contracts
+          } else {
+            node eng/contract/check.cjs --current artifacts/openapi --output artifacts/contracts
+            'No approved sample baseline: compatibility=NOT_RUN_NO_BASELINE' >> $env:GITHUB_STEP_SUMMARY
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openapi-contracts
+          path: |
+            artifacts/openapi
+            artifacts/contracts
+            artifacts/swagger2
+            artifacts/contracts-swagger2
+  package-and-audit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: dotnet restore src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -p:NuGetAuditMode=all
+      - run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj artifacts/audit-library.json
+      - run: dotnet restore samples/Bing.Samples.Api_v10/Bing.Samples.Api_v10.csproj -p:NuGetAuditMode=all
+      - run: python eng/verify-audit.py samples/Bing.Samples.Api_v10/Bing.Samples.Api_v10.csproj artifacts/audit-sample.json
+      - run: dotnet build samples/Bing.Samples.Api_v10/Bing.Samples.Api_v10.csproj -c Release --no-restore
+      - run: dotnet pack src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -c Release -o artifacts/packages
+      - shell: pwsh
+        run: |
+          $package = Get-ChildItem artifacts/packages/Bing.Extensions.Swashbuckle.*.nupkg | Select-Object -First 1
+          python eng/verify-package.py $package.FullName
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-and-audit
+          path: |
+            artifacts/packages
+            artifacts/audit-*.json
+  package-consumers:
+    needs: package-and-audit
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: netstandard2.0
+            sdk: '3.1.x'
+            execute: false
+          - framework: netcoreapp3.1
+            sdk: '3.1.x'
+            execute: true
+          - framework: net5.0
+            sdk: '5.0.x'
+            execute: true
+          - framework: net6.0
+            sdk: '6.0.x'
+            execute: true
+          - framework: net10.0
+            sdk: '10.0.x'
+            execute: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            ${{ matrix.sdk }}
+            10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-and-audit
+          path: artifacts
+      - shell: pwsh
+        run: |
+          $version = dotnet msbuild src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -getProperty:PackageVersion -nologo
+          dotnet restore tests/PackageConsumer/PackageConsumer.csproj --configfile tests/PackageConsumer/NuGet.Config --packages artifacts/consumer-packages -p:TestPackageVersion=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/PackageConsumer/PackageConsumer.csproj -c Release -f ${{ matrix.framework }} --no-restore -p:TestPackageVersion=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ('${{ matrix.execute }}' -eq 'true') {
+            dotnet run --project tests/PackageConsumer/PackageConsumer.csproj -c Release -f ${{ matrix.framework }} --no-build --no-restore
+          }
