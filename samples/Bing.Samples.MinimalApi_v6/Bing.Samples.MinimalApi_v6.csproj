@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/DemoAuthenticationHandler.cs" Link="DemoAuthenticationHandler.cs" />
+    <Compile Include="../Bing.Samples.Api_v10/DemoExamples.cs" Link="DemoExamples.cs" />
+    <ProjectReference Include="../../src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj" />
+  </ItemGroup>
+</Project>
