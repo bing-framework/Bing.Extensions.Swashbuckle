@@ -1,4 +1,4 @@
-﻿using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Bing.Swashbuckle.Filters.Schemas;
@@ -8,6 +8,8 @@ namespace Bing.Swashbuckle.Filters.Schemas;
 /// </summary>
 internal class EnumDescriptionSchemaFilter : EnumHandleBase, ISchemaFilter
 {
+    public EnumDescriptionSchemaFilter(SwaggerExOptions options = null) : base(options) { }
+
     /// <summary>
     /// 重写操作处理
     /// </summary>

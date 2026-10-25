@@ -1,4 +1,4 @@
-﻿<!-- HTML for static distribution bundle build -->
+<!-- HTML for static distribution bundle build -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -21,6 +21,8 @@
             box-sizing: inherit;
         }
 
+        .swagger-ui .topbar .swagger-logout { color: #fff; border-color: #fff; }
+
         body {
             margin: 0;
             background: #fafafa;
@@ -42,6 +44,7 @@
     <!--<script src="https://unpkg.com/swagger-ui-dist@5.22.0/swagger-ui-bundle.js" crossorigin></script>-->
     <!--<script src="https://unpkg.com/swagger-ui-dist@5.22.0/swagger-ui-standalone-preset.js" crossorigin></script>-->
     <!--<script src="https://unpkg.com/@asciidoctor/core@2.2.6/dist/browser/asciidoctor.js" crossorigin></script>-->
+    <script src="resources?name=authorization-storage.js" charset="utf-8"></script>
     <script>
         /* Source: https://gist.github.com/lamberta/3768814
         * Parse a string function definition and return a function object. Does not use eval.
@@ -56,20 +59,8 @@
         function parseFunction(str) {
             if (!str) return void (0);
 
-            var fn_body_idx = str.indexOf('{'),
-                fn_body = str.substring(fn_body_idx + 1, str.lastIndexOf('}')),
-                fn_declare = str.substring(0, fn_body_idx),
-                fn_params = fn_declare.substring(fn_declare.indexOf('(') + 1, fn_declare.lastIndexOf(')')),
-                args = fn_params.split(',');
-
-            args.push(fn_body);
-
-            function Fn() {
-                return Function.apply(this, args);
-            }
-            Fn.prototype = Function.prototype;
-
-            return new Fn();
+            // 配置由宿主提供；保留 async/箭头函数及其返回的 Promise。
+            return Function('"use strict"; return (' + str + ');')();
         }
 
         /**
@@ -176,15 +167,15 @@
             var configObject = JSON.parse('%(ConfigObject)');
             var oauthConfigObject = JSON.parse('%(OAuthConfigObject)');
 
-            console.log('Initial configObject:', configObject);
-            console.log('oauthConfigObject:', oauthConfigObject);
+
+
 
             // Workaround for https://github.com/swagger-api/swagger-ui/issues/5945
             if (configObject.urls && Array.isArray(configObject.urls)) {
                 configObject.urls.forEach(function (item) {
                     if (item.url.startsWith("http") || item.url.startsWith("/"))
                         return;
-                    item.url = window.location.href.replace("index.html", item.url).split('#')[0];
+                    item.url = new URL(item.url, window.location.href).href;
                 });
             }
 
@@ -224,7 +215,7 @@
                     if (csrfTokenCookie !== undefined && csrfTokenCookie !== null) {
                         request.headers['X-CSRF-TOKEN'] = csrfTokenCookie;
                     }
-                    console.log('Request headers:', request.headers);
+
                     return request;
                 };
             }
@@ -236,9 +227,10 @@
             //}
 
             // 初始化Token存储
-            initTokenStorage(configObject);
+            if (typeof configObject.onComplete === "string") configObject.onComplete = parseFunction(configObject.onComplete);
+            BingSwaggerAuthorization(configObject, window);
 
-            console.log('Final configObject before SwaggerUIBundle:', configObject);
+
 
             // Begin Swagger UI call region
             const ui = SwaggerUIBundle(configObject);
@@ -287,60 +279,36 @@
             //    document.getElementsByTagName('span')[1].innerText.replace('Select a spec', '版本选择');
             if (configObject.customAuth) {
                 var logOutEle = document.createElement('button');
-                logOutEle.className = "btn ";
+                logOutEle.className = "btn swagger-logout";
                 logOutEle.innerText = "退出";
                 logOutEle.onclick = function () {
-                    location.href = configObject.logoutUrl;
+                    fetch(configObject.logoutUrl, { credentials: "same-origin" })
+                        .then(function (response) { return response.text(); })
+                        .then(function (html) {
+                            var confirmation = new DOMParser().parseFromString(html, "text/html");
+                            var form = confirmation.querySelector("form");
+                            if (!form) throw new Error("Logout confirmation unavailable");
+                            form.action = configObject.logoutUrl;
+                            form.method = "post";
+                            form.hidden = true;
+                            document.body.appendChild(document.importNode(form, true)).submit();
+                        });
                 }
-                document.getElementsByClassName('topbar-wrapper')[0].appendChild(logOutEle);
+                function appendLogout() {
+                    var topbar = document.querySelector('.topbar-wrapper');
+                    if (!topbar) return false;
+                    topbar.appendChild(logOutEle);
+                    return true;
+                }
+                if (!appendLogout()) {
+                    var observer = new MutationObserver(function () {
+                        if (appendLogout()) observer.disconnect();
+                    });
+                    observer.observe(document.getElementById('swagger-ui'), { childList: true, subtree: true });
+                }
             }
         }
 
-        /**
-         * 初始化Token存储
-         * @param {any} configObject 配置对象
-         * @returns
-         */
-        function initTokenStorage(configObject) {
-            if (!configObject.token_storage_cache_type)
-                return;
-            configObject.onComplete = () => {
-                var result = getTokenStorage(configObject);
-                if (result === undefined || result === null || result === "")
-                    return;
-                ui.preauthorizeApiKey(configObject.token_storage_security_definition, result);
-            };
-            configObject.requestInterceptor = (req) => {
-                var result = getTokenStorage(configObject);
-                if (result === undefined || result === null || result === "")
-                    return req;
-                req.headers["Authorization"] = result;
-                return req;
-            };
-        }
-
-        /**
-         * 获取Token存储
-         * @param {any} configObject 配置对象
-         * @returns {string|null}
-         */
-        function getTokenStorage(configObject) {
-            if (!configObject.persistAuthorization)
-                return null;
-            try {
-                var authorized = localStorage.getItem("authorized");
-                if (!authorized)
-                    return null;
-                var data = JSON.parse(authorized);
-                const key = configObject.token_storage_security_definition;
-                if (!data[key])
-                    return null;
-                return data[key].value;
-            } catch (error) {
-                console.error("Error getting token storage:", error);
-                return null;
-            }
-        }
     </script>
 </body>
 

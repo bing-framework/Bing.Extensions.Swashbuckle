@@ -1,36 +1,70 @@
-﻿using System;
+using System;
+using Bing.Swashbuckle.Controllers;
 using Bing.Swashbuckle.Core.Authorization;
 using Bing.Swashbuckle.Internals;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
+using Swashbuckle.AspNetCore.SwaggerGen;
+using Swashbuckle.AspNetCore.Swagger;
+using Swashbuckle.AspNetCore.SwaggerUI;
 
-// ReSharper disable once CheckNamespace
 namespace Bing.Swashbuckle;
 
-/// <summary>
-/// Swagger构建器扩展
-/// </summary>
+/// <summary>Swagger 应用管道扩展。</summary>
 public static class SwaggerBuilderExtensions
 {
-    /// <summary>
-    /// 启用SwaggerEx
-    /// </summary>
-    /// <param name="app">应用构建器</param>
-    /// <param name="setupAction">配置操作</param>
+    /// <summary>启用 Swagger 文档、界面及可选的独立登录保护。</summary>
     public static IApplicationBuilder UseSwaggerEx(this IApplicationBuilder app, Action<SwaggerExOptions> setupAction = null)
     {
-        BuildContext.Instance.ServiceProvider = app.ApplicationServices;
-        // 初始化配置信息
-        setupAction?.Invoke(BuildContext.Instance.ExOptions);
-        if (BuildContext.Instance.ExOptions.EnableAuthorization())
-            app.UseMiddleware<SwaggerAuthorizeMiddleware>();
-        app.UseSwagger(o =>
-            {
-                BuildContext.Instance.ExOptions.InitSwaggerOptions(o);
-            })
-            .UseSwaggerUI(o =>
-            {
-                BuildContext.Instance.ExOptions.InitSwaggerUiOptions(o);
-            });
+        var context = app.ApplicationServices.GetRequiredService<BuildContext>();
+        context.ApplyPipelineConfiguration(setupAction);
+        // Minimal API 的 Map* 通常位于 UseSwaggerEx 之后；到管道构建时再读取 Explorer。
+        app.Use(next =>
+        {
+            var branch = app.New();
+            ConfigurePipeline(branch, context);
+            branch.Run(next);
+            return branch.Build();
+        });
         return app;
+    }
+
+    private static void ConfigurePipeline(IApplicationBuilder app, BuildContext context)
+    {
+        var options = context.ExOptions;
+        var swagger = new SwaggerOptions();
+        options.InitSwaggerOptions(swagger);
+        if (swagger.SerializeAsV2)
+            swagger.PreSerializeFilters.Insert(0, (document, _) => SwaggerSingleExamples.Apply(document,
+                app.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Bing.Swashbuckle.Examples")));
+        var ui = new SwaggerUIOptions();
+        options.InitSwaggerUiOptions(ui);
+        ui.RoutePrefix = (ui.RoutePrefix ?? string.Empty).Trim('/');
+        context.BuildSwaggerEndpoint(ui, app.ApplicationServices.GetRequiredService<IOptions<SwaggerGenOptions>>().Value);
+        if (options.EnableAuthorization()) app.UseMiddleware<SwaggerAuthorizeMiddleware>();
+        var resourcePath = "/" + (ui.RoutePrefix.Length == 0 ? "" : ui.RoutePrefix + "/") + "resources";
+        app.Use(async (http, next) =>
+        {
+            var isResource = http.Request.Path.Equals(new PathString(resourcePath));
+            var isLanguage = http.Request.Path.Equals(new PathString(resourcePath + "/getLanguage"));
+            if (!isResource && !isLanguage) { await next(); return; }
+            if (!HttpMethods.IsGet(http.Request.Method)) { http.Response.StatusCode = 405; return; }
+            var controller = new ResourcesController();
+            var result = isLanguage
+                ? await controller.GetLanguageAsync(http.Request.Query["name"])
+                : await controller.GetAsync(http.Request.Query["name"]);
+            http.Response.StatusCode = result.StatusCode ?? 200;
+            http.Response.ContentType = result.ContentType;
+            await http.Response.WriteAsync(result.Content ?? string.Empty);
+        });
+        app.UseSwagger(swagger);
+#if NETCOREAPP3_1 || NET5_0
+        LegacySwaggerUI.Use(app, ui);
+#else
+        app.UseSwaggerUI(ui);
+#endif
     }
 }

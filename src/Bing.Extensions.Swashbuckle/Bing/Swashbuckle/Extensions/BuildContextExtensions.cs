@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Bing.Swashbuckle.Core.Groups;
 using Bing.Swashbuckle.Internals;
 using Microsoft.OpenApi.Models;
@@ -109,15 +109,7 @@ internal static class BuildContextExtensions
     /// 获取API分组上下文
     /// </summary>
     /// <param name="context">构建上下文</param>
-    public static ApiGroupContext GetApiGroupContext(this BuildContext context)
-    {
-        if (!context.Items.ContainsKey(ApiGroupContext))
-        {
-            var builder = new ApiGroupContextBuilder();
-            context.SetApiGroupContext(builder.Build());
-        }
-        return context.GetItem<ApiGroupContext>(ApiGroupContext);
-    }
+    public static ApiGroupContext GetApiGroupContext(this BuildContext context) => new ApiGroupContextBuilder(context).Build();
 
     /// <summary>
     /// 设置API分组上下文

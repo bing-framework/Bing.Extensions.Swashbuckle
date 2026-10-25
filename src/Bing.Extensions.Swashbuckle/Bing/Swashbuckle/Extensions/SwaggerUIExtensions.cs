@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using System.Reflection;
 using Bing.Swashbuckle.Internals;
 using Microsoft.AspNetCore.Builder;
@@ -64,9 +64,23 @@ public static class SwaggerUIExtensions
     /// <param name="cacheType">缓存类型</param>
     public static void UseTokenStorage(this SwaggerUIOptions options, string securityDefinition, WebCacheType cacheType = WebCacheType.Session)
     {
-        options.ConfigObject.AdditionalItems["token_storage_cache_type"] = cacheType.ToString();
-        options.ConfigObject.AdditionalItems["token_storage_security_definition"] = securityDefinition;
-        options.ConfigObject.PersistAuthorization = true;
+        UseTokenStorage(options, settings => { settings.SecurityDefinitions.Add(securityDefinition); settings.CacheType = cacheType; });
+    }
+
+    /// <summary>配置多方案授权存储；默认按 UI 路径和文档地址隔离，旧记录不自动恢复。</summary>
+    public static void UseTokenStorage(this SwaggerUIOptions options, System.Action<SwaggerTokenStorageOptions> configure)
+    {
+        if (configure == null) throw new System.ArgumentNullException(nameof(configure));
+        var settings = new SwaggerTokenStorageOptions();
+        configure(settings);
+        if (settings.SecurityDefinitions.Count == 0 || settings.SecurityDefinitions.Any(string.IsNullOrWhiteSpace))
+            throw new System.ArgumentException("At least one non-empty security definition is required.", nameof(configure));
+        if (!System.Enum.IsDefined(typeof(WebCacheType), settings.CacheType)) throw new System.ArgumentOutOfRangeException(nameof(configure));
+        options.ConfigObject.AdditionalItems["token_storage_cache_type"] = settings.CacheType.ToString();
+        options.ConfigObject.AdditionalItems["token_storage_security_definitions"] = settings.SecurityDefinitions.Distinct(System.StringComparer.Ordinal).ToArray();
+        options.ConfigObject.AdditionalItems["token_storage_share_documents"] = settings.ShareBetweenDocuments;
+        options.ConfigObject.AdditionalItems.Remove("token_storage_security_definition");
+        options.ConfigObject.PersistAuthorization = false;
     }
 
     #endregion
@@ -79,7 +93,7 @@ public static class SwaggerUIExtensions
     /// <param name="options">SwaggerUI选项</param>
     public static void UseInternalResources(this SwaggerUIOptions options)
     {
-        options.InjectJavascript("resources?name=jquery-3.3.1.min.js");
+        options.InjectJavascript("resources?name=jquery-3.7.1.min.js");
         options.InjectJavascript("resources?name=jquery.initialize.min.js");
         //options.InjectJavascript("/swagger/resources?name=export.js");
         options.InjectStylesheet("resources?name=swagger-common.css");
@@ -130,8 +144,6 @@ public static class SwaggerUIExtensions
     {
         if (options.ExistsApiVersion(name, url))
             return;
-        var urlMaps = BuildContext.Instance.GetUrlMaps();
-        urlMaps[name] = url;
         options.SwaggerEndpoint(url, name);
     }
 

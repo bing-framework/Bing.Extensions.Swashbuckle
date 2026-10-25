@@ -33,32 +33,45 @@ public class FileParameterOperationFilter : IOperationFilter
     /// <param name="context">操作过滤器上下文</param>
     private void UploadByAttribute(OpenApiOperation operation, OperationFilterContext context)
     {
-        var swaggerUpload = context.MethodInfo.GetCustomAttributes<SwaggerUploadAttribute>().FirstOrDefault();
+        var swaggerUpload = context.GetControllerAndActionAttributes<SwaggerUploadAttribute>().FirstOrDefault();
         if (swaggerUpload == null)
             return;
-        var requestBody = operation.RequestBody;
+        var requestBody = operation.RequestBody ?? new OpenApiRequestBody();
         if (swaggerUpload.ClearOtherParameters)
-        {
             operation.Parameters.Clear();
-            requestBody = new OpenApiRequestBody();
-        }
-        requestBody = requestBody ?? new OpenApiRequestBody();
+        requestBody.Content ??= new Dictionary<string, OpenApiMediaType>();
         if (!requestBody.Content.TryGetValue("multipart/form-data", out var uploadFileMediaType))
             requestBody.Content["multipart/form-data"] = uploadFileMediaType = new OpenApiMediaType();
         if (uploadFileMediaType.Schema == null)
             uploadFileMediaType.Schema = new OpenApiSchema();
-        uploadFileMediaType.Schema.Type = "object";
-        if (uploadFileMediaType.Schema.Properties == null)
-            uploadFileMediaType.Schema.Properties = new Dictionary<string, OpenApiSchema>(StringComparer.OrdinalIgnoreCase);
-        uploadFileMediaType.Schema.Properties[swaggerUpload.FieldName] = new OpenApiSchema()
+        var schema = uploadFileMediaType.Schema;
+        if (schema.Reference?.Id != null && context.SchemaRepository.Schemas.TryGetValue(schema.Reference.Id, out var referencedSchema))
+        {
+            // 端点 Accepts<T> 通常引用共享 DTO；只在当前表单中添加文件字段。
+            schema = new OpenApiSchema(referencedSchema) { Reference = null };
+            uploadFileMediaType.Schema = schema;
+        }
+        schema.Type = "object";
+
+        var properties = new Dictionary<string, OpenApiSchema>(StringComparer.Ordinal);
+        if (schema.Properties != null)
+        {
+            foreach (var property in schema.Properties)
+                properties[property.Key] = property.Value;
+        }
+        properties[swaggerUpload.FieldName] = new OpenApiSchema()
         {
             Description = swaggerUpload.Description,
             Type = "string",
             Format = "binary"
         };
-        if (uploadFileMediaType.Schema.Required == null)
-            uploadFileMediaType.Schema.Required = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        uploadFileMediaType.Schema.Required.Add(swaggerUpload.FieldName);
+        schema.Properties = properties;
+
+        var requiredFields = new HashSet<string>(schema.Required ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+        requiredFields.Remove(swaggerUpload.FieldName);
+        if (swaggerUpload.Required)
+            requiredFields.Add(swaggerUpload.FieldName);
+        schema.Required = requiredFields;
         operation.RequestBody = requestBody;
     }
 }

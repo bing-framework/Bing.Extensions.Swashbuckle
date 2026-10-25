@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using Swashbuckle.AspNetCore.Swagger;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using Swashbuckle.AspNetCore.SwaggerUI;
@@ -15,7 +15,7 @@ internal static class SwaggerExOptionsExtensions
     /// 是否启用授权
     /// </summary>
     /// <param name="options">SwaggerEx 选项配置</param>
-    public static bool EnableAuthorization(this SwaggerExOptions options) => options.SwaggerAuthorizations.Any();
+    public static bool EnableAuthorization(this SwaggerExOptions options) => options.SwaggerAuthorizations?.Any() == true;
 
     /// <summary>
     /// 是否启用API分组
@@ -27,7 +27,7 @@ internal static class SwaggerExOptionsExtensions
     /// 是否自定义版本
     /// </summary>
     /// <param name="options">SwaggerEx 选项配置</param>
-    public static bool HasCustomVersion(this SwaggerExOptions options) => options.ApiVersions.Any();
+    public static bool HasCustomVersion(this SwaggerExOptions options) => options.ApiVersions?.Any() == true;
 
     /// <summary>
     /// 初始化Swagger生成选项配置
@@ -66,8 +66,8 @@ internal static class SwaggerExOptionsExtensions
         if (options.EnableAuthorization())
         {
             swaggerUiOptions.ConfigObject.AdditionalItems["customAuth"] = true;
-            swaggerUiOptions.ConfigObject.AdditionalItems["loginUrl"] = $"/{options.RoutePrefix}/login.html";
-            swaggerUiOptions.ConfigObject.AdditionalItems["logoutUrl"] = $"/{options.RoutePrefix}/logout";
+            swaggerUiOptions.ConfigObject.AdditionalItems["loginUrl"] = "login.html";
+            swaggerUiOptions.ConfigObject.AdditionalItems["logoutUrl"] = "logout";
         }
 
         if (options.ApiVersions == null)

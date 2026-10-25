@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Reflection;
+using System.Threading;
 
 namespace Bing.Swashbuckle.Internals;
 
@@ -63,24 +64,26 @@ internal static class Enum
     /// 获取描述列表
     /// </summary>
     /// <param name="type">枚举类型</param>
-    public static List<(int Value, string Name, string Description)> GetDescriptions(Type type)
+    public static IReadOnlyList<(object Value, string Name, string Description)> GetDescriptions(Type type)
     {
-        if (InternalCache.EnumDict.ContainsKey(type))
-            return InternalCache.EnumDict[type];
-        var result = new List<(int Value, string Name, string Description)>();
-        if (!type.IsEnum)
-            return result;
-        foreach (var field in type.GetFields())
+        if (type == null || !type.IsEnum)
+            return Array.Empty<(object Value, string Name, string Description)>();
+
+        return InternalCache.EnumDict.GetOrAdd(type, enumType => new Lazy<IReadOnlyList<(object Value, string Name, string Description)>>(
+            () => CreateDescriptions(enumType), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+    }
+
+    private static IReadOnlyList<(object Value, string Name, string Description)> CreateDescriptions(Type type)
+    {
+        var result = new List<(object Value, string Name, string Description)>();
+        foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
         {
-            if (!field.FieldType.IsEnum)
-                continue;
             var name = field.Name;
             var description = GetDescription(type, name);
-            var value = (int)System.Enum.Parse(type, name, true);
+            var value = field.GetRawConstantValue();
             result.Add((value, name, description));
         }
-        InternalCache.EnumDict[type] = result;
-        return result;
+        return result.AsReadOnly();
     }
 
     #endregion

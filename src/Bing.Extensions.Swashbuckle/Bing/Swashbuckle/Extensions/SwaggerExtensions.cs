@@ -1,29 +1,31 @@
-﻿using System.Reflection;
+using System.IO;
+using System.Reflection;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 
-// ReSharper disable once CheckNamespace
 namespace Bing.Swashbuckle;
 
-/// <summary>
-/// Swagger扩展
-/// </summary>
+/// <summary>Swagger 页面扩展。</summary>
 public static partial class SwaggerExtensions
 {
-    /// <summary>
-    /// 写入Swagger页面
-    /// </summary>
-    /// <param name="response">Http响应</param>
-    /// <param name="page">页面名称</param>
+    /// <summary>同步写入嵌入页面。禁止同步响应 I/O 的宿主应使用异步方法。</summary>
     public static void WriteSwaggerPage(this HttpResponse response, string page)
     {
-        var currentAssembly = typeof(SwaggerExOptions).GetTypeInfo().Assembly;
-        var stream = currentAssembly.GetManifestResourceStream($"{currentAssembly.GetName().Name}.Resources.{page}.html");
-        if (stream == null)
-            return;
-        byte[] buffer = new byte[stream.Length];
-        stream.Read(buffer, 0, buffer.Length);
-        response.ContentType = "text/html;charset=utf-8";
-        response.StatusCode = StatusCodes.Status200OK;
-        response.Body.Write(buffer, 0, buffer.Length);
+        using var stream = OpenPage(page);
+        if (stream == null) { response.StatusCode = 404; return; }
+        response.ContentType = "text/html; charset=utf-8";
+        stream.CopyTo(response.Body);
     }
+
+    /// <summary>异步写入嵌入页面。登录请求应通过授权中间件获取带防伪令牌的页面。</summary>
+    public static async Task WriteSwaggerPageAsync(this HttpResponse response, string page)
+    {
+        using var stream = OpenPage(page);
+        if (stream == null) { response.StatusCode = 404; return; }
+        response.ContentType = "text/html; charset=utf-8";
+        await stream.CopyToAsync(response.Body);
+    }
+
+    private static Stream OpenPage(string page) => typeof(SwaggerExOptions).GetTypeInfo().Assembly
+        .GetManifestResourceStream($"Bing.Swashbuckle.Resources.{page}.html");
 }

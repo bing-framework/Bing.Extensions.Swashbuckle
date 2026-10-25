@@ -31,7 +31,7 @@ internal static class OperationFilterContextExtensions
             result.AddRange(actionAttributes);
         }
 #if NETCOREAPP3_1_OR_GREATER
-        if (context.ApiDescription.ActionDescriptor.EndpointMetadata != null)
+        if (context.ApiDescription?.ActionDescriptor?.EndpointMetadata != null)
         {
             var endpointAttributes = context.ApiDescription.ActionDescriptor.EndpointMetadata.OfType<TAttribute>();
             result.AddRange(endpointAttributes);

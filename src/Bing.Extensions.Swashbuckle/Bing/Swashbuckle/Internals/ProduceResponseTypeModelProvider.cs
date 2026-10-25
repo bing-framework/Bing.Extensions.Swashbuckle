@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -22,9 +22,15 @@ public class ProduceResponseTypeModelProvider : IApplicationModelProvider
     /// <summary>
     /// 初始化一个<see cref="ProduceResponseTypeModelProvider"/>类型的实例
     /// </summary>
-    public ProduceResponseTypeModelProvider()
+    public ProduceResponseTypeModelProvider() : this(new SwaggerExOptions()) { }
+
+    /// <summary>
+    /// Initializes an instance with the configured Swagger options.
+    /// </summary>
+    /// <param name="options">Swagger options.</param>
+    public ProduceResponseTypeModelProvider(SwaggerExOptions options)
     {
-        _options = BuildContext.Instance.ExOptions;
+        _options = options;
     }
 
     /// <inheritdoc />
@@ -33,57 +39,44 @@ public class ProduceResponseTypeModelProvider : IApplicationModelProvider
     /// <inheritdoc />
     public void OnProvidersExecuting(ApplicationModelProviderContext context)
     {
+        if (_options?.GlobalResponseWrapperAction == null) return;
         foreach (var controller in context.Result.Controllers)
         {
             foreach (var action in controller.Actions)
             {
-                // 假设所有操作类型都是 Task<ActionResult<ReturnType>>
-                //Type returnType = null;
-
                 var actionMethodReturnType = action.ActionMethod.ReturnType;
-                var actualReturnType = default(Type);
-                if (actionMethodReturnType == typeof(Task) || actionMethodReturnType.BaseType == typeof(Task)) // 异步类型处理
-                {
-                    if ((actionMethodReturnType.GenericTypeArguments?.Length ?? 0) > 0)
-                    {
-                        // 返回类型：Task<IActionResult<ReturnType>> 或者 Task<ActionResult<ReturnType>>
-                        var firstGenericType = actionMethodReturnType.GenericTypeArguments[0];
-                        if (firstGenericType != typeof(IActionResult))
-                        {
-                            actualReturnType = GetResultDataType(firstGenericType);
-                        }
-                    }
-                    else
-                    {
-                        // 处理Task
-                        actualReturnType = actionMethodReturnType;
-                    }
-                }
-                else if (actionMethodReturnType != typeof(IActionResult) && actionMethodReturnType != typeof(ActionResult)) // 同步类型处理
-                {
-                    actualReturnType = GetResultDataType(actionMethodReturnType);
-                }
+                if (!TryGetResponseType(actionMethodReturnType, out var responseType))
+                    continue;
 
-                if (actualReturnType != default)
-                {
-                    var firstGenericType = actualReturnType;
-                    _options?.GlobalResponseWrapperAction(action, firstGenericType, IsVoid(firstGenericType));
-                }
+                _options.GlobalResponseWrapperAction(action, responseType, IsVoid(responseType));
             }
         }
     }
 
-    /// <summary>
-    /// 获取结果数据类型
-    /// </summary>
-    /// <param name="returnType">返回类型</param>
-    private Type GetResultDataType(Type returnType)
+    private static bool TryGetResponseType(Type returnType, out Type responseType)
     {
+        responseType = null;
         if (returnType == null)
-            throw new ArgumentNullException(nameof(returnType));
-        return returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(ActionResult<>)
-            ? returnType.GetGenericArguments()[0]
-            : returnType;
+            return false;
+
+        if (returnType == typeof(void) || returnType == typeof(Task) || returnType == typeof(ValueTask))
+        {
+            responseType = returnType;
+            return true;
+        }
+
+        if (returnType == typeof(ActionResult) || typeof(IActionResult).IsAssignableFrom(returnType))
+            return false;
+
+        if (returnType.IsGenericType)
+        {
+            var genericType = returnType.GetGenericTypeDefinition();
+            if (genericType == typeof(ActionResult<>) || genericType == typeof(Task<>) || genericType == typeof(ValueTask<>))
+                return TryGetResponseType(returnType.GetGenericArguments()[0], out responseType);
+        }
+
+        responseType = returnType;
+        return true;
     }
 
     /// <summary>
@@ -96,6 +89,8 @@ public class ProduceResponseTypeModelProvider : IApplicationModelProvider
         if (returnType == typeof(void))
             return true;
         if (returnType == typeof(Task))
+            return true;
+        if (returnType == typeof(ValueTask))
             return true;
         return false;
     }

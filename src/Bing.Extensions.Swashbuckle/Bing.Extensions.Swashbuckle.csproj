@@ -1,11 +1,15 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 	<Import Project="..\..\common.props" />
 	<PropertyGroup>
-		<TargetFrameworks>net6.0;net5.0;netcoreapp3.1;netstandard2.0</TargetFrameworks>
+		<TargetFrameworks>net10.0;net6.0;net5.0;netcoreapp3.1;netstandard2.0</TargetFrameworks>
 		<AssemblyName>Bing.Extensions.Swashbuckle</AssemblyName>
 		<PackageId>Bing.Extensions.Swashbuckle</PackageId>
+		<!-- 多目标并行编译时分别写入 XML，避免共享项目根目录文件的写入冲突。 -->
+		<DocumentationFile>$(MSBuildProjectDirectory)/obj/$(Configuration)/$(TargetFramework)/$(AssemblyName).xml</DocumentationFile>
 		<Description>Bing.Extensions.Swashbuckle是扩展Swashbuckle.AspNetCore一些常用操作，便于使用以及过滤。</Description>
 		<OpenApiGenerateDocuments>false</OpenApiGenerateDocuments>
+        <!-- 旧目标需保留安全版本下限；不要由 SDK 10 自动裁剪这些包引用。 -->
+        <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
 	</PropertyGroup>
 
 	<Import Project="dependency.props" />
@@ -23,7 +27,8 @@
 	<ItemGroup>
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\export.js" />
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\index.html" />
-		<EmbeddedResource Include="Bing\Swashbuckle\Resources\jquery-3.3.1.min.js" />
+        <EmbeddedResource Include="Bing\Swashbuckle\Resources\authorization-storage.js" />
+		<EmbeddedResource Include="Bing\Swashbuckle\Resources\jquery-3.7.1.min.js" />
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\lang\zh-cn.js" />
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\login.html" />
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\swagger-common.css" />

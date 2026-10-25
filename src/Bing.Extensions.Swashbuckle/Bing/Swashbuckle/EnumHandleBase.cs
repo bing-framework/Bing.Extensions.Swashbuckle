@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Text;
 using Bing.Swashbuckle.Internals;
 using Enum = Bing.Swashbuckle.Internals.Enum;
@@ -10,6 +10,10 @@ namespace Bing.Swashbuckle;
 /// </summary>
 internal abstract class EnumHandleBase
 {
+    protected EnumHandleBase(SwaggerExOptions options = null) => Options = options ?? new SwaggerExOptions();
+
+    private SwaggerExOptions Options { get; }
+
     /// <summary>
     /// 格式化描述
     /// </summary>
@@ -31,13 +35,13 @@ internal abstract class EnumHandleBase
     protected virtual string FormatDescription(string description, Type type)
     {
         var sb = new StringBuilder(description);
-        var enumPrefix = BuildContext.Instance.ExOptions.EnumPrefix;
+        var enumPrefix = Options.EnumPrefix;
         if (!string.IsNullOrEmpty(enumPrefix))
             sb.Append(enumPrefix);
         sb.AppendLine("<ul>");
         foreach (var item in Enum.GetDescriptions(type))
         {
-            var itemDesc = string.Format(BuildContext.Instance.ExOptions.EnumItemFormat, item.Value, item.Name, item.Description);
+            var itemDesc = string.Format(Options.EnumItemFormat, item.Value, item.Name, item.Description);
             sb.AppendLine($"<li>{itemDesc}</li>");
         }
         sb.AppendLine("</ul>");

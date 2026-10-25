@@ -1,7 +1,11 @@
-﻿using System.Linq;
+using System.Linq;
 using Bing.Swashbuckle.Attributes;
 using Bing.Swashbuckle.Internals;
+#if NET10_0_OR_GREATER
+using Asp.Versioning.ApiExplorer;
+#else
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
+#endif
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Bing.Swashbuckle.Core.Groups;
@@ -14,10 +18,14 @@ internal class ApiGroupContextBuilder
     /// <summary>
     /// 构建上下文
     /// </summary>
+    private readonly BuildContext _context;
+
+    public ApiGroupContextBuilder(BuildContext context) => _context = context;
+
     public ApiGroupContext Build()
     {
         var context = new ApiGroupContext();
-        var buildContext = BuildContext.Instance;
+        var buildContext = _context;
         BuildGroup(context, buildContext);
         BuildCustomVersion(context, buildContext);
         BuildNoGroup(context, buildContext);
@@ -84,7 +92,7 @@ internal class ApiGroupContextBuilder
     {
         if (!buildContext.ExOptions.EnableApiVersion)
             return;
-        var provider = buildContext.ServiceProvider.GetService<IApiVersionDescriptionProvider>();
+        var provider = buildContext.ServiceProvider.GetRequiredService<IApiVersionDescriptionProvider>();
         foreach (var description in provider.ApiVersionDescriptions)
         {
             if (buildContext.ExOptions.EnableApiGroup())

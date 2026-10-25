@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -17,6 +17,7 @@ internal static class Common
     /// <param name="resourceFile">资源文件</param>
     public static async Task<string> LoadContentAsync(string resourceFile)
     {
+        if (resourceFile == "jquery-3.3.1.min.js") resourceFile = "jquery-3.7.1.min.js";
         using var stream = typeof(Common).GetTypeInfo().Assembly.GetManifestResourceStream($"Bing.Swashbuckle.Resources.{resourceFile}");
         if (stream == null)
             return string.Empty;

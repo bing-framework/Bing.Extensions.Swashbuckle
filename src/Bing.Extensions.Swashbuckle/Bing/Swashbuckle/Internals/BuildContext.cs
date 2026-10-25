@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -6,6 +6,10 @@ using Bing.Swashbuckle.Attributes;
 using Bing.Swashbuckle.Core.Groups;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Swashbuckle.AspNetCore.SwaggerGen;
+using Swashbuckle.AspNetCore.SwaggerUI;
 
 namespace Bing.Swashbuckle.Internals;
 
@@ -17,7 +21,19 @@ internal class BuildContext
     /// <summary>
     /// 对象锁
     /// </summary>
-    private static readonly object Lock = new object();
+    private readonly object Lock = new object();
+
+    internal SwaggerGenerationSettings GenerationSettings { get; set; }
+
+    internal void ApplyPipelineConfiguration(Action<SwaggerExOptions> configure)
+    {
+        var caching = ExOptions.EnableCached;
+        configure?.Invoke(ExOptions);
+        if (caching != ExOptions.EnableCached)
+            throw new InvalidOperationException("Configure EnableCached in AddSwaggerEx, before building the service provider.");
+        if (GenerationSettings != null && !GenerationSettings.Matches(ExOptions))
+            throw new InvalidOperationException("Swagger generation options have already been resolved. Move document generation configuration to AddSwaggerEx before resolving ISwaggerProvider; UseSwaggerEx can still configure the UI and middleware.");
+    }
 
     /// <summary>
     /// Swagger扩展选项配置
@@ -61,25 +77,28 @@ internal class BuildContext
     /// <summary>
     /// 实例
     /// </summary>
-    public static BuildContext Instance = new BuildContext();
+    public BuildContext(SwaggerExOptions options, IServiceProvider services)
+    {
+        ExOptions = options;
+        ServiceProvider = services;
+    }
 
     /// <summary>
     /// 构建
     /// </summary>
-    public void Build() => BuildApiDoc();
+    public void Build(SwaggerGenOptions options) => BuildApiDoc(options);
 
     /// <summary>
     /// 构建API文档
     /// </summary>
-    private void BuildApiDoc()
+    private void BuildApiDoc(SwaggerGenOptions options)
     {
         lock (Lock)
         {
             Debug.WriteLine("BuildApiDoc");
             var apiGroupContext = this.GetApiGroupContext();
-            BuildSwaggerDoc(apiGroupContext);
-            BuildSwaggerEndpoint(apiGroupContext);
-            BuildDocInclusionPredicate(apiGroupContext);
+            BuildSwaggerDoc(apiGroupContext, options);
+            BuildDocInclusionPredicate(apiGroupContext, options);
         }
     }
 
@@ -87,7 +106,8 @@ internal class BuildContext
     /// 构建SwaggerDoc
     /// </summary>
     /// <param name="context">API分组上下文</param>
-    private void BuildSwaggerDoc(ApiGroupContext context)
+    /// <param name="options">文档生成配置</param>
+    private void BuildSwaggerDoc(ApiGroupContext context, SwaggerGenOptions options)
     {
         foreach (var info in context.GetInfos())
         {
@@ -95,7 +115,7 @@ internal class BuildContext
             lock (Lock)
             {
                 Debug.WriteLine($"Build Swagger Document Key: {info.Key}");
-                ExOptions.SwaggerGenOptions.SwaggerGeneratorOptions.SwaggerDocs[info.Key] = info.Value;
+                options.SwaggerGeneratorOptions.SwaggerDocs[info.Key] = info.Value;
             }
         }
     }
@@ -103,39 +123,54 @@ internal class BuildContext
     /// <summary>
     /// 构建Swagger入口点
     /// </summary>
-    /// <param name="context">API分组上下文</param>
-    private void BuildSwaggerEndpoint(ApiGroupContext context)
+    /// <param name="options">UI 配置</param>
+    /// <param name="generatorOptions">独立生成的文档配置</param>
+    public void BuildSwaggerEndpoint(SwaggerUIOptions options, SwaggerGenOptions generatorOptions)
     {
-        if (!context.HasApiGroups)
-            return;
-        // TODO: 由于Swashbuckle多管闲事初始化Urls，导致初始化Endpoints v1 问题
-        // https://github.com/domaindrivendev/Swashbuckle.AspNetCore/blob/v6.2.3/src/Swashbuckle.AspNetCore.SwaggerUI/SwaggerUIBuilderExtensions.cs#L41
-        ExOptions.SwaggerUiOptions.ConfigObject.Urls = null;
-        foreach (var endpoint in context.GetEndpoints())
-            ExOptions.SwaggerUiOptions.AddInfo(endpoint.Key, endpoint.Value);
+        if (options.ConfigObject.Urls != null && options.ConfigObject.Urls.Any()) return;
+        lock (Lock)
+        {
+            var context = this.GetApiGroupContext();
+            var endpoints = context.GetEndpoints();
+            foreach (var document in generatorOptions.SwaggerGeneratorOptions.SwaggerDocs)
+            {
+                if (!endpoints.Values.Contains(document.Key + "/swagger.json"))
+                    endpoints[document.Key] = document.Key + "/swagger.json";
+            }
+            var route = ExOptions.SwaggerOptions?.RouteTemplate ?? new global::Swashbuckle.AspNetCore.Swagger.SwaggerOptions().RouteTemplate;
+            var documentRoute = new SwaggerDocumentRoute(route, ServiceProvider.GetRequiredService<IInlineConstraintResolver>());
+            var parent = string.Concat(Enumerable.Repeat("../", options.RoutePrefix.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries).Length));
+            foreach (var endpoint in endpoints)
+            {
+                var documentName = endpoint.Value.Substring(0, endpoint.Value.Length - "/swagger.json".Length);
+                var url = documentRoute.CreateDocumentPath(documentName);
+                options.SwaggerEndpoint(parent + url.TrimStart('/'), endpoint.Key);
+            }
+        }
     }
 
     /// <summary>
     /// 构建Swagger入口选择
     /// </summary>
     /// <param name="context">API分组上下文</param>
-    private void BuildDocInclusionPredicate(ApiGroupContext context)
+    /// <param name="options">文档生成配置</param>
+    private void BuildDocInclusionPredicate(ApiGroupContext context, SwaggerGenOptions options)
     {
-        BuildDocInclusionPredicateByApiGroup();
-        BuildDocInclusionPredicateByApiVersion();
-        BuildDocInclusionPredicateByApiVersionWithGroup();
+        BuildDocInclusionPredicateByApiGroup(options);
+        BuildDocInclusionPredicateByApiVersion(options);
+        BuildDocInclusionPredicateByApiVersionWithGroup(options);
     }
 
     /// <summary>
     /// 构建Swagger文档入口选择 - 根据分组
     /// </summary>
-    private void BuildDocInclusionPredicateByApiGroup()
+    private void BuildDocInclusionPredicateByApiGroup(SwaggerGenOptions options)
     {
         if (ExOptions.EnableApiVersion)
             return;
         if (!ExOptions.EnableApiGroup())
             return;
-        ExOptions.SwaggerGenOptions.DocInclusionPredicate((docName, apiDescription) =>
+        options.DocInclusionPredicate((docName, apiDescription) =>
         {
             if (docName == "NoGroup")
             {
@@ -158,25 +193,25 @@ internal class BuildContext
     /// <summary>
     /// 构建Swagger文档入口选择 - 根据API版本
     /// </summary>
-    private void BuildDocInclusionPredicateByApiVersion()
+    private void BuildDocInclusionPredicateByApiVersion(SwaggerGenOptions options)
     {
         if (ExOptions.EnableApiGroup())
             return;
         if (!ExOptions.EnableApiVersion)
             return;
-        ExOptions.SwaggerGenOptions.DocInclusionPredicate((docName, apiDescription) => docName == apiDescription.GroupName);
+        options.DocInclusionPredicate((docName, apiDescription) => docName == apiDescription.GroupName);
     }
 
     /// <summary>
     /// 构建Swagger文档入口选择 - 根据API版本以及分组
     /// </summary>
-    private void BuildDocInclusionPredicateByApiVersionWithGroup()
+    private void BuildDocInclusionPredicateByApiVersionWithGroup(SwaggerGenOptions options)
     {
         if (!ExOptions.EnableApiGroup())
             return;
         if (!ExOptions.EnableApiVersion)
             return;
-        ExOptions.SwaggerGenOptions.DocInclusionPredicate((docName, apiDescription) =>
+        options.DocInclusionPredicate((docName, apiDescription) =>
         {
             // 无分组处理
             if (docName.StartsWith("NoGroup"))

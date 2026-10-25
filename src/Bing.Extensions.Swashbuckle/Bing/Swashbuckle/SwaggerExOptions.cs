@@ -72,6 +72,9 @@ public class SwaggerExOptions
     /// </summary>
     public List<SwaggerAuthorizationUser> SwaggerAuthorizations { get; set; } = new List<SwaggerAuthorizationUser>();
 
+    /// <summary>文档登录的会话及 Cookie 设置。</summary>
+    public SwaggerAuthorizationOptions Authorization { get; set; } = new SwaggerAuthorizationOptions();
+
     /// <summary>
     /// UseSwagger 操作
     /// </summary>

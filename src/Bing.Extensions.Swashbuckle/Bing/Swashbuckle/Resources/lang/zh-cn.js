@@ -1,10 +1,10 @@
-﻿var resource_globalization = {
+var resource_globalization = {
     "Name": "名称",
     "Description": "描述",
-    "SelectDefinition": "Select a definition",
+    "SelectDefinition": "选择文档",
     "TryItOut": "试一下！",
     "Cancel": "取消",
-    "Execute:": "执行",
+    "Execute": "执行",
     "Clear": "Clear",
     "AvailableValues": "Available values",
     "ExampleValue": "示例",
@@ -18,11 +18,11 @@
     "ResponseBody": "响应体",
     "ResponseHeaders": "响应头",
     "Schemas": "Schemas",
-    "Authorize": "Authorize",
+    "Authorize": "授权",
     "MediaType": "Media type",
     "Download": "下载",
     "Close": "关闭",
-    "AvailableAuth": "Available authorizations",
+    "AvailableAuth": "可用授权",
     "Links": "Links",
     "NoLinks": "No links"
 };

@@ -287,7 +287,7 @@ internal class FixSchemaGenerator : ISchemaGenerator
             schema.Enum = dataContract.EnumValues
                 .Select(value => JsonSerializer.Serialize(value))
                 .Distinct()
-                .Select(valueAsJson => OpenApiAnyFactory.CreateFromJson(valueAsJson))
+                .Select(valueAsJson => Bing.Swashbuckle.Internals.LosslessOpenApiJson.CreateAny(valueAsJson))
                 .ToList();
 
             return schema;
@@ -299,7 +299,7 @@ internal class FixSchemaGenerator : ISchemaGenerator
                 .Cast<object>()
                 .Select(value => dataContract.JsonConverter(value))
                 .Distinct()
-                .Select(valueAsJson => OpenApiAnyFactory.CreateFromJson(valueAsJson))
+                .Select(valueAsJson => Bing.Swashbuckle.Internals.LosslessOpenApiJson.CreateAny(valueAsJson))
                 .ToList();
         }
 

@@ -1,8 +1,10 @@
-﻿/**
+/**
  * 初始化翻译组件
  */
 function initialTranslation(obj) {
-    obj.html(resource_globalization["SelectDefinition"]);
+    $.initialize('.select-label > span', function () {
+        $(this).text(resource_globalization["SelectDefinition"]);
+    });
     $.initialize('section.models.is-open', function () {
         $(this).find('h4 > span').html(resource_globalization["Schemas"]);
     });

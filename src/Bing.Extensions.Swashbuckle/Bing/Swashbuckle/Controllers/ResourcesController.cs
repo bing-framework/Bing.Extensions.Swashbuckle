@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 using Bing.Swashbuckle.Internals;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,12 +21,14 @@ public class ResourcesController : Controller
     public async Task<ContentResult> GetAsync([FromQuery] string name)
     {
         var result = new ContentResult();
+        if (string.IsNullOrWhiteSpace(name)) return new ContentResult { StatusCode = 400 };
         var names = name.Split('.');
         if (names.Length < 2)
-            return result;
+            return new ContentResult { StatusCode = 404 };
         var suffix = names[names.Length - 1];
         result.Content = await Common.LoadContentAsync(name);
         result.ContentType = GetContentType(suffix);
+        result.StatusCode = string.IsNullOrEmpty(result.Content) ? 404 : 200;
         return result;
     }
 
@@ -36,7 +38,7 @@ public class ResourcesController : Controller
     /// <param name="suffix">后缀</param>
     private static string GetContentType(string suffix)
     {
-        switch (suffix.ToLower())
+        switch (suffix.ToLowerInvariant())
         {
             case "css":
                 return "text/css";
@@ -55,11 +57,13 @@ public class ResourcesController : Controller
     [ApiExplorerSettings(IgnoreApi = true)]
     public async Task<ContentResult> GetLanguageAsync([FromQuery] string name)
     {
+        if (string.IsNullOrWhiteSpace(name)) return new ContentResult { StatusCode = 400 };
         var result = new ContentResult
         {
             Content = await Common.GetLanguageAsync(name),
             ContentType = GetContentType("js")
         };
+        result.StatusCode = string.IsNullOrEmpty(result.Content) ? 404 : 200;
         return result;
     }
 }

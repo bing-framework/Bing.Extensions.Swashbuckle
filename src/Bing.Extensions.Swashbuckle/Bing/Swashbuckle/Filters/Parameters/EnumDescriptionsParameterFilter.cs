@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -9,6 +9,8 @@ namespace Bing.Swashbuckle.Filters.Parameters;
 /// </summary>
 internal class EnumDescriptionsParameterFilter : EnumHandleBase, IParameterFilter
 {
+    public EnumDescriptionsParameterFilter(SwaggerExOptions options = null) : base(options) { }
+
     /// <summary>
     /// 重写操作处理
     /// </summary>
