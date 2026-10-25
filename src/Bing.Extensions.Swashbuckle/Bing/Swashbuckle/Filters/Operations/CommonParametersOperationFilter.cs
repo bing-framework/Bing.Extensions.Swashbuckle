@@ -1,4 +1,6 @@
 ﻿using System.Collections.Generic;
+using System;
+using System.Linq;
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -50,6 +52,17 @@ public class CommonParametersOperationFilter : IOperationFilter
         if (operation.Parameters == null)
             operation.Parameters = new List<OpenApiParameter>();
         foreach (var item in _defaultParameters)
+        {
+            if (item == null || operation.Parameters.Any(existing => existing != null &&
+                    existing.In == item.In && NamesEqual(existing.Name, item.Name, item.In)))
+                continue;
+
             operation.Parameters.Add(item);
+        }
     }
+
+    private static bool NamesEqual(string left, string right, ParameterLocation? location) =>
+        string.Equals(left, right, location == ParameterLocation.Header
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal);
 }

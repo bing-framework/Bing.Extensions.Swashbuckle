@@ -24,9 +24,8 @@ public class SecurityRequirementsOperationFilter : IOperationFilter
     /// <param name="securitySchemaName">安全架构名称</param>
     public SecurityRequirementsOperationFilter(bool includeUnauthorizedAndForbiddenResponses = true, string securitySchemaName = "oauth2")
     {
-        Func<IEnumerable<AuthorizeAttribute>, IEnumerable<string>> policySelector = authAttributes =>
-            authAttributes.Where(x => !string.IsNullOrEmpty(x.Policy))
-                .Select(x => x.Policy);
+        // Policy 不等同于 OAuth scope；需要 scopes 时使用显式映射。
+        Func<IEnumerable<AuthorizeAttribute>, IEnumerable<string>> policySelector = _ => Enumerable.Empty<string>();
         _filter = new SecurityRequirementsOperationFilter<AuthorizeAttribute>(policySelector,
             includeUnauthorizedAndForbiddenResponses, securitySchemaName);
     }

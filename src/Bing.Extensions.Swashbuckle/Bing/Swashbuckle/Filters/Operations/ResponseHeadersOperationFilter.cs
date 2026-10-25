@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Globalization;
+using System;
 using System.Linq;
 using System.Reflection;
 using Bing.Swashbuckle.Attributes;
@@ -31,13 +32,30 @@ public class ResponseHeadersOperationFilter : IOperationFilter
                     continue;
                 if (response.Headers == null)
                     response.Headers = new Dictionary<string, OpenApiHeader>();
-                response.Headers.Add(attr.Name,
-                    new OpenApiHeader()
-                    {
-                        Description = attr.Description,
-                        Schema = new OpenApiSchema { Description = attr.Description, Type = attr.Type, Format = attr.Format }
-                    });
+                var header = new OpenApiHeader
+                {
+                    Description = attr.Description,
+                    Schema = new OpenApiSchema { Description = attr.Description, Type = attr.Type, Format = attr.Format }
+                };
+                var existing = response.Headers.FirstOrDefault(item =>
+                    string.Equals(item.Key, attr.Name, StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrEmpty(existing.Key))
+                {
+                    if (HasSameMetadata(existing.Value, header))
+                        continue;
+
+                    throw new InvalidOperationException(
+                        $"Conflicting Swagger response header metadata for '{attr.Name}' on status code '{statusCode}'.");
+                }
+
+                response.Headers.Add(attr.Name, header);
             }
         }
     }
+
+    private static bool HasSameMetadata(OpenApiHeader left, OpenApiHeader right) =>
+        string.Equals(left?.Description, right.Description, StringComparison.Ordinal) &&
+        string.Equals(left?.Schema?.Description, right.Schema.Description, StringComparison.Ordinal) &&
+        string.Equals(left?.Schema?.Type, right.Schema.Type, StringComparison.Ordinal) &&
+        string.Equals(left?.Schema?.Format, right.Schema.Format, StringComparison.Ordinal);
 }

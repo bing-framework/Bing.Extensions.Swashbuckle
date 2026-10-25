@@ -154,9 +154,15 @@ public static class SwaggerGenExtensions
     /// 显示授权信息
     /// </summary>
     /// <param name="options">Swagger生成选项</param>
-    public static void ShowAuthorizeInfo(this SwaggerGenOptions options)
+    public static void ShowAuthorizeInfo(this SwaggerGenOptions options) => ShowAuthorizeInfo(options, null);
+
+    /// <summary>配置文档安全方案与 scopes 映射，不修改宿主认证策略。</summary>
+    public static void ShowAuthorizeInfo(this SwaggerGenOptions options, System.Action<SwaggerSecurityOptions> configure)
     {
-        options.AddOperationFilter<SecurityRequirementsOperationFilter>();
+        var settings = new SwaggerSecurityOptions();
+        configure?.Invoke(settings);
+        options.OperationFilterDescriptors.RemoveAll(x => x.Type == typeof(ConfiguredSecurityRequirementsOperationFilter));
+        options.OperationFilter<ConfiguredSecurityRequirementsOperationFilter>(settings, options.SwaggerGeneratorOptions);
         options.AddOperationFilter<AppendAuthorizeToSummaryOperationFilter>();
     }
 
