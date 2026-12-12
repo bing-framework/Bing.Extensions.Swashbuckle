@@ -1,0 +1,42 @@
+{
+  "runtime": "Net100",
+  "documentGenerator": { "fromDocument": { "url": "", "output": null } },
+  "codeGenerators": {
+    "openApiToCSharpClient": {
+      "className": "NumberClient",
+      "namespace": "SdkNumber.Generated",
+      "operationGenerationMode": "SingleClientFromOperationId",
+      "generateClientClasses": true,
+      "generateClientInterfaces": true,
+      "generateDtoTypes": true,
+      "injectHttpClient": true,
+      "disposeHttpClient": false,
+      "useBaseUrl": false,
+      "generateBaseUrlProperty": false,
+      "generateOptionalParameters": true,
+      "generateNullableReferenceTypes": true,
+      "generateOptionalPropertiesAsNullable": true,
+      "jsonLibrary": "SystemTextJson",
+      "exceptionClass": "ApiException",
+      "newLineBehavior": "LF",
+      "output": ""
+    },
+    "openApiToTypeScriptClient": {
+      "className": "NumberClient",
+      "operationGenerationMode": "SingleClientFromOperationId",
+      "template": "Fetch",
+      "typeScriptVersion": 5.9,
+      "typeStyle": "Interface",
+      "nullValue": "Null",
+      "dateTimeType": "String",
+      "generateClientClasses": true,
+      "generateClientInterfaces": true,
+      "generateDtoTypes": true,
+      "generateOptionalParameters": true,
+      "markOptionalProperties": true,
+      "exceptionClass": "ApiException",
+      "newLineBehavior": "LF",
+      "output": ""
+    }
+  }
+}

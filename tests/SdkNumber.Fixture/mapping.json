@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "selections": [
+    { "pointer": "/components/schemas/DirectionalPayload/properties/requestOnly", "kind": "int64" },
+    { "pointer": "/components/schemas/ResponseNumber", "kind": "uint64" },
+    { "pointer": "/components/schemas/ExactPayload/properties/signed", "kind": "int64" },
+    { "pointer": "/components/schemas/ExactPayload/properties/unsigned", "kind": "uint64" },
+    { "pointer": "/components/schemas/ExactPayload/properties/amount", "kind": "decimal" },
+    { "pointer": "/components/schemas/ExactPayload/properties/nullableSigned", "kind": "int64" },
+    { "pointer": "/components/schemas/ExactPayload/properties/signedValues/items", "kind": "int64" },
+    { "pointer": "/components/schemas/ExactPayload/properties/amountsByKey/additionalProperties", "kind": "decimal" },
+    { "pointer": "/components/schemas/NumericKind", "kind": "int64" },
+    { "pointer": "/components/schemas/PrecisionError/properties/code", "kind": "int64" },
+    { "pointer": "/components/schemas/ExactPayload/properties/constrainedAmount", "kind": "decimal" }
+  ]
+}

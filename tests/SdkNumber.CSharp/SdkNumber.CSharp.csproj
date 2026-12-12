@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net6.0;net10.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <GeneratedNumberSdk Condition="'$(GeneratedNumberSdk)' == ''">../../artifacts/continuation-20261203/sdk-number/generated/Client.cs</GeneratedNumberSdk>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(GeneratedNumberSdk)" Link="Generated/Client.cs" />
+    <Compile Include="../../eng/sdk/number-wire/csharp/NumberWire.cs" Link="Wire/NumberWire.cs" />
+  </ItemGroup>
+</Project>

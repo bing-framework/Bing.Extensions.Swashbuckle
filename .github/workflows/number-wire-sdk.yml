@@ -1,0 +1,44 @@
+name: Original number wire SDK
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Restore fixed generation tools
+        shell: pwsh
+        run: |
+          dotnet tool install NSwag.ConsoleCore --version 14.7.1 --tool-path artifacts/tools/nswag
+          if ($LASTEXITCODE -ne 0) { throw 'NSwag restore failed.' }
+          npm ci --prefix tests/SdkConsumer.TypeScript
+          if ($LASTEXITCODE -ne 0) { throw 'TypeScript restore failed.' }
+          npm ci --prefix tests/browser
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright restore failed.' }
+          Push-Location tests/browser
+          try {
+            npx playwright install chromium
+            if ($LASTEXITCODE -ne 0) { throw 'Fixed Chromium install failed.' }
+          } finally { Pop-Location }
+      - name: Verify codecs and generated HTTP clients
+        run: python eng/sdk/number-wire/verify.py --browser --artifacts artifacts/sdk-extension-20261204/ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: number-wire-sdk-evidence
+          path: artifacts/sdk-extension-20261204/ci
