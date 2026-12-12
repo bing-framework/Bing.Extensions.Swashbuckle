@@ -5,7 +5,7 @@
 
 Bing.Extensions.Swashbuckle 为 Swashbuckle.AspNetCore 提供 API 分组、文档登录、枚举描述、上传参数、通用参数、响应头、URL 格式和文档缓存等扩展。
 
-新增可选能力见 [Scalar UI](docs/scalar.md)、[宿主授权与共享会话](docs/enterprise-authorization.md)、[微服务文档入口](docs/aggregation.md)。历史审查文件保留当时结论，不作为最新状态。
+[功能状态矩阵](docs/feature-status.md) 汇总已实现的功能、验证范围和待验收事项。新增可选能力见 [Scalar UI](docs/scalar.md)、[宿主授权与共享会话](docs/enterprise-authorization.md)、[微服务文档入口](docs/aggregation.md)。历史审查文件保留当时结论，不作为最新状态。
 
 后续功能已提供独立接入说明：[异步构建与快照发布](docs/async-document-building.md)、[PDF / Word 导出](docs/print-export.md)、[可选缓存恢复](docs/cache-restoration.md)、[SDK 精确数值字符串协议](docs/sdk-numeric-strings.md)、[网关文档合并](docs/aggregation-merge.md)、[租户与权限隔离](docs/tenant-documents.md)。它们均需显式启用，当前默认协议和缓存策略不变。
 
