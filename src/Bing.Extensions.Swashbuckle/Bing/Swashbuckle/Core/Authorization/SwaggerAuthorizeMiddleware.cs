@@ -7,9 +7,11 @@ using System.Threading.Tasks;
 using Bing.Swashbuckle.Internals;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Bing.Swashbuckle.Core.Authorization;
 
@@ -30,6 +32,8 @@ internal sealed class SwaggerAuthorizeMiddleware
     {
         _next = next;
         _options = options;
+        if (options.Authorization.UseHostAuthorization && string.IsNullOrWhiteSpace(options.Authorization.HostAuthenticationScheme))
+            throw new InvalidOperationException("Host Swagger authorization requires an explicit HostAuthenticationScheme.");
         _logger = logger;
         _limiter = limiter;
         _prefix = options.SwaggerUiOptions.RoutePrefix.Length == 0 ? "" : "/" + options.SwaggerUiOptions.RoutePrefix;
@@ -43,6 +47,11 @@ internal sealed class SwaggerAuthorizeMiddleware
         var path = context.Request.Path;
         var document = HttpMethods.IsGet(context.Request.Method) && _documents.Matches(context);
         if (!document && !IsUiPath(path)) { await _next(context); return; }
+        if (_options.Authorization.UseHostAuthorization)
+        {
+            await AuthorizeHostAsync(context, document);
+            return;
+        }
         if (path.Equals(new PathString(_login)))
         {
             await LoginAsync(context, antiforgery);
@@ -67,6 +76,40 @@ internal sealed class SwaggerAuthorizeMiddleware
                 context.Response.Redirect(context.Request.PathBase + _login);
             }
             else context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+            return;
+        }
+        await _next(context);
+    }
+
+    private async Task AuthorizeHostAsync(HttpContext context, bool document)
+    {
+        var settings = _options.Authorization;
+        // 不执行宿主 SignOut，避免文档的旧退出链接扩大退出范围。
+        if (context.Request.Path.Equals(new PathString(_logout)))
+        {
+            context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+            return;
+        }
+        var authentication = await context.AuthenticateAsync(settings.HostAuthenticationScheme);
+        if (!authentication.Succeeded || authentication.Principal?.Identities.Any(identity => identity.IsAuthenticated) != true)
+        {
+            if (document) context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            else await context.ChallengeAsync(settings.HostAuthenticationScheme);
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(settings.HostPolicy))
+        {
+            var authorization = context.RequestServices.GetRequiredService<IAuthorizationService>();
+            var result = await authorization.AuthorizeAsync(authentication.Principal, context, settings.HostPolicy);
+            if (!result.Succeeded)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+        }
+        if (context.Request.Path.Equals(new PathString(_login)))
+        {
+            context.Response.Redirect(context.Request.PathBase + _prefix + "/index.html");
             return;
         }
         await _next(context);

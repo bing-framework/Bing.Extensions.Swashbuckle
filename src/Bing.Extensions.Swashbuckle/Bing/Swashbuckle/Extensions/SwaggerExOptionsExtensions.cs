@@ -15,7 +15,7 @@ internal static class SwaggerExOptionsExtensions
     /// 是否启用授权
     /// </summary>
     /// <param name="options">SwaggerEx 选项配置</param>
-    public static bool EnableAuthorization(this SwaggerExOptions options) => options.SwaggerAuthorizations?.Any() == true;
+    public static bool EnableAuthorization(this SwaggerExOptions options) => options.Authorization.UseHostAuthorization || options.SwaggerAuthorizations?.Any() == true;
 
     /// <summary>
     /// 是否启用API分组
@@ -63,7 +63,7 @@ internal static class SwaggerExOptionsExtensions
         swaggerUiOptions.DocumentTitle = options.ProjectName;
         if (options.EnableCustomIndex)
             swaggerUiOptions.UseCustomSwaggerIndex();
-        if (options.EnableAuthorization())
+        if (options.EnableAuthorization() && !options.Authorization.UseHostAuthorization)
         {
             swaggerUiOptions.ConfigObject.AdditionalItems["customAuth"] = true;
             swaggerUiOptions.ConfigObject.AdditionalItems["loginUrl"] = "login.html";

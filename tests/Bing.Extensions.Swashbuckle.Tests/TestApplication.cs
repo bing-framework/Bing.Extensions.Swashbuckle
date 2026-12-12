@@ -43,7 +43,8 @@ internal sealed class TestApplication : IAsyncDisposable
         IDataProtectionProvider dataProtectionProvider = null,
         TestSwaggerAuthorizationSessionStore sessionStore = null,
         bool useDefaultSessionStore = false,
-        Action<SwaggerExOptions> configureOptions = null, ILoggerProvider loggerProvider = null)
+        Action<SwaggerExOptions> configureOptions = null, ILoggerProvider loggerProvider = null,
+        Action<IServiceCollection> configureServices = null, ISwaggerAuthorizationSessionStore externalSessionStore = null)
     {
         if (!useDefaultSessionStore)
             sessionStore ??= new TestSwaggerAuthorizationSessionStore();
@@ -58,6 +59,8 @@ internal sealed class TestApplication : IAsyncDisposable
                 services.AddAuthorization();
                 if (sessionStore != null)
                     services.AddSingleton<ISwaggerAuthorizationSessionStore>(sessionStore);
+                if (externalSessionStore != null)
+                    services.AddSingleton(externalSessionStore);
                 if (dataProtectionProvider != null)
                     services.AddSingleton(dataProtectionProvider);
 
@@ -69,6 +72,7 @@ internal sealed class TestApplication : IAsyncDisposable
                         options.UseSwaggerAction = swagger => swagger.RouteTemplate = documentRouteTemplate;
                     configureOptions?.Invoke(options);
                 });
+                configureServices?.Invoke(services);
             })
             .Configure(app =>
             {

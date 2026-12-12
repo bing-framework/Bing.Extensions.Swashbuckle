@@ -6,6 +6,15 @@ namespace Bing.Swashbuckle.Core.Authorization;
 /// <summary>Swagger 文档会话选项；不改变宿主的默认认证方案。</summary>
 public class SwaggerAuthorizationOptions
 {
+    /// <summary>显式启用宿主认证；文档不处理宿主登录、退出或凭据。</summary>
+    public bool UseHostAuthorization { get; set; }
+
+    /// <summary>宿主认证/Challenge 方案，启用宿主模式时必须指定。</summary>
+    public string HostAuthenticationScheme { get; set; }
+
+    /// <summary>附加宿主策略名称；始终要求所选方案已认证。</summary>
+    public string HostPolicy { get; set; }
+
     /// <summary>文档专用的认证方案名称。</summary>
     public const string AuthenticationScheme = "Bing.Swashbuckle";
 

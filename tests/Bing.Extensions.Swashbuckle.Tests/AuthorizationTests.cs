@@ -19,6 +19,82 @@ public sealed class SwaggerAuthorizationCollection { }
 public sealed class AuthorizationTests
 {
     [Theory]
+    [InlineData("swagger", "")]
+    [InlineData("", "/tenant")]
+    public async Task Host_scheme_and_policy_protect_docs_without_signing_out_host(string prefix, string pathBase)
+    {
+        await using var app = TestApplication.Start(routePrefix: prefix, pathBase: pathBase,
+            configureOptions: options =>
+            {
+                options.SwaggerAuthorizations.Clear();
+                options.Authorization.UseHostAuthorization = true;
+                options.Authorization.HostAuthenticationScheme = TestApplication.HostAuthenticationScheme;
+                options.Authorization.HostPolicy = "DocsReader";
+            }, configureServices: services => services.AddAuthorization(options =>
+                options.AddPolicy("DocsReader", policy => policy.RequireClaim("docs", "read"))));
+        var ui = pathBase + (prefix.Length == 0 ? "" : "/" + prefix) + "/index.html";
+        Assert.Equal(HttpStatusCode.Redirect, (await app.Client.GetAsync(ui)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client.GetAsync(pathBase + "/swagger/v1/swagger.json")).StatusCode);
+        var cookieOptions = app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(TestApplication.HostAuthenticationScheme);
+        foreach (var allowed in new[] { false, true })
+        {
+            var identity = new ClaimsIdentity(new[] { new Claim("docs", allowed ? "read" : "none") }, TestApplication.HostAuthenticationScheme);
+            var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity),
+                new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(5) }, TestApplication.HostAuthenticationScheme);
+            app.Client.DefaultRequestHeaders.Remove("Cookie");
+            app.Client.DefaultRequestHeaders.Add("Cookie", cookieOptions.Cookie.Name + "=" + cookieOptions.TicketDataFormat.Protect(ticket));
+            Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden, (await app.Client.GetAsync(ui)).StatusCode);
+            Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden,
+                (await app.Client.GetAsync(pathBase + "/swagger/v1/swagger.json")).StatusCode);
+        }
+        var logout = pathBase + (prefix.Length == 0 ? "" : "/" + prefix) + "/logout";
+        var response = await app.Client.PostAsync(logout, new StringContent(""));
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.GetAsync(pathBase + "/api/host-auth")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Distributed_store_shares_cookie_and_revocation_across_instances()
+    {
+        using var cacheServices = new ServiceCollection().AddDistributedMemoryCache().BuildServiceProvider();
+        var cache = cacheServices.GetRequiredService<Microsoft.Extensions.Caching.Distributed.IDistributedCache>();
+        var protection = new EphemeralDataProtectionProvider();
+        var firstStore = new DistributedSwaggerAuthorizationSessionStore(cache, protection, "shared-app");
+        var secondStore = new DistributedSwaggerAuthorizationSessionStore(cache, protection, "shared-app");
+        await using var first = TestApplication.Start(dataProtectionProvider: protection, externalSessionStore: firstStore);
+        await using var second = TestApplication.Start(dataProtectionProvider: protection, externalSessionStore: secondStore);
+        var cookie = await LoginAsync(first);
+        second.Client.DefaultRequestHeaders.Add("Cookie", cookie);
+        Assert.Equal(HttpStatusCode.OK, (await second.Client.GetAsync("/swagger/v1/swagger.json")).StatusCode);
+        // 退出在第二实例执行，原实例持有的同一 Cookie 随即失效。
+        var challenge = await GetAntiforgeryChallengeAsync(second, "/swagger/logout");
+        using var logout = await PostFormAsync(second.Client, "/swagger/logout", challenge.Token,
+            cookie + "; " + challenge.CookieHeader, "", "");
+        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+        first.Client.DefaultRequestHeaders.Add("Cookie", cookie);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await first.Client.GetAsync("/swagger/v1/swagger.json")).StatusCode);
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity("test")),
+            new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddMinutes(1) }, "test");
+        var key = await firstStore.StoreAsync(ticket);
+        Assert.NotNull(await secondStore.RetrieveAsync(key));
+        Assert.Null(await new DistributedSwaggerAuthorizationSessionStore(cache, protection, "other-app").RetrieveAsync(key));
+        await secondStore.RemoveAsync(key);
+        await firstStore.RenewAsync(key, ticket);
+        Assert.Null(await firstStore.RetrieveAsync(key));
+        ticket.Properties.ExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(-1);
+        await Assert.ThrowsAsync<ArgumentException>(() => firstStore.StoreAsync(ticket));
+        // 即使后端错误保留了过期数据，票据本身的绝对期限仍必须生效。
+        var protector = protection.CreateProtector("Bing.Swashbuckle.DistributedTicket.v1", "shared-app");
+        await cache.SetAsync("shared-app:" + key, protector.Protect(TicketSerializer.Default.Serialize(ticket)), new());
+        Assert.Null(await firstStore.RetrieveAsync(key));
+        Assert.Null(await cache.GetAsync("shared-app:" + key));
+        await cache.SetAsync("shared-app:" + key, new byte[] { 1, 2, 3 }, new());
+        Assert.Null(await firstStore.RetrieveAsync(key));
+    }
+
+    [Theory]
     [InlineData("swagger", "/swagger/index.html", "/swagger/login.html")]
     [InlineData("reference", "/reference/index.html", "/reference/login.html")]
     [InlineData("", "/index.html", "/login.html")]
