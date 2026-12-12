@@ -8,6 +8,8 @@
 
 12 月 3 日的 [兼容、配置发布与 number SDK](continuation-status-2026-12-03.md) 的 Scalar net6、可信宿主动态配置、原 number 协议精确 SDK 及独立复核保持 4/4。[SDK 路径参数与浏览器扩展](sdk-extension-status-2026-12-04.md) 的 787 项证据保留历史身份。随后完成离线组合模型展示和 SDK 带点路径，见 [阶段记录](readable-composition-sdk-dot-status-2026-12-04.md)。
 
+12 月 12 日的 [XML 扩展与完整验证](xml-extensions-status-2026-12-12.md) 接续 [直接可空实参替换](xml-nullable-substitution-status-2026-12-05.md)。此前 [显式接口属性与索引器记录](xml-explicit-indexer-status-2026-12-05.md)、[可空签名记录](xml-nullability-status-2026-12-05.md)、[接口多重绑定及索引器记录](xml-interface-bindings-status-2026-12-05.md)、[选择器记录](xml-selectors-status-2026-12-04.md)、[多重绑定记录](xml-multiple-bindings-status-2026-12-04.md)、[所属类型记录](xml-owner-generics-status-2026-12-04.md)、[补充节记录](xml-additional-sections-status-2026-12-04.md) 和 [原 XML 记录](xml-nested-inheritdoc-status-2026-12-04.md) 保留历史候选身份。
+
 ## 逐功能 TODO
 
 | 状态 | 编号 | 已完成范围 | 边界 / 对应材料 |
@@ -52,6 +54,21 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 - [x] **O08 / CLOSED：可选包消费检查固化。** 正式 consumer 只引用本地 nupkg，隔离缓存/source mapping，比对包、缓存和实际加载 DLL；当前 net6 为 4 项检查（3 HTTP、2 程序集），net10 为 11 项（9 HTTP、3 程序集）。历史哈希篡改负例保留；CI 已接入，远端运行归 E01。
 - [x] **O09 / CLOSED：离线引用与模型检索。** HTML/Markdown 本地参数/请求体/响应引用解析；循环/缺失/外部引用保留文本；模型属性表、独立搜索和正确编码的模型链接，断网浏览器验证通过。
 - [x] **DOC-COMPOSITION-01 / CLOSED（只读展示）：组合模型可读性。** HTML/Markdown 展示 allOf/oneOf/anyOf 分支、本地模型链接及直接属性；必填只反映所在分支，设置展开上限并保留原始定义。断网 Chromium 与 Word/PDF 生成范围见 [本轮记录](readable-composition-sdk-dot-status-2026-12-04.md)。
+- [x] **XML-NESTED-01 / CLOSED（限定节）：XML 注释中的嵌套继承。** 支持 `summary`、`param`、`returns` 直接子节点的空继承标记，保留本地文字并按位置映射可反射参数；无法匹配、歧义和循环给出诊断。实际 Swagger 集成与两目标 XML 回归已验证，见 [XML 记录](xml-nested-inheritdoc-status-2026-12-04.md)。
+- [x] **XML-NESTED-02 / CLOSED（补充节）：** 新增 `remarks`、`value`、`example`、`typeparam` 直接嵌套继承和当前声明中可识别的泛型引用映射；真实类型继承按实际实参处理重排与部分闭合，已识别但无法对应的引用及歧义受控拒绝。方法描述和属性示例均已通过 Swagger 真实生成验证，详见 [补充节记录](xml-additional-sections-status-2026-12-04.md)。
+- [x] **F06-OWNER / CLOSED（可反射成员）：** 方法、属性及显式字段引用可根据所属类型实际继承实参映射 `typeparamref`，方法作用域与所属类型作用域分开；闭合或复合绑定、目标遮蔽和无法消歧的多重绑定受控拒绝。无关联成员只按同名匹配，只有单边反射或未识别引用仍保留原文。见 [所属类型记录](xml-owner-generics-status-2026-12-04.md)。
+- [x] **F06-OWNER-MULTI / CLOSED（类方法和属性）：** 同一泛型接口有多个构造绑定时，按接口映射、来源定义身份和目标实现确认唯一绑定；属性的全部访问器必须匹配，共用实现或不可确认的情况仍拒绝。抽象类尚无实现时受控诊断，本地覆盖不会被无关来源中断。见 [多重绑定记录](xml-multiple-bindings-status-2026-12-04.md)。
+- [x] **F06-OWNER-MULTI-EXT / CLOSED（公开接口 new 文档映射）：** 按来源定义身份、构造签名及方法约束选取唯一绑定；索引器支持编译器参数标识和参数名映射，多份匹配的隐式来源要求显式 `cref`。该匹配不代表运行时分派；历史范围见 [接口记录](xml-interface-bindings-status-2026-12-05.md)，可空比较的最新范围见下项。
+- [x] **F06-NULLABLE-BASE / CLOSED（接口 new 多重绑定消歧）：** 比较方法参数、返回值、索引器访问器、方法泛型约束和嵌套可空注解；不能可靠还原的替换或元数据受控拒绝。适用范围与旧目标运行探针见 [本轮记录](xml-nullability-status-2026-12-05.md)。
+- [x] **F06-NULLABLE-SUBSTITUTION / CLOSED（直接引用类型参数）：** 多重接口绑定中的 `TLeft?` 实参与声明上的引用类型参数注解可组合比较，覆盖非泛型方法、数组、嵌套泛型、属性和索引器；多个参数按身份分别匹配。该阶段的边界和证据见 [历史记录](xml-nullable-substitution-status-2026-12-05.md)。
+- [x] **F06-EXPLICIT-INDEXER / CLOSED（C# 编译器属性标识）：** `inheritdoc` 可以匹配显式接口索引器和普通显式接口属性的编译器标识，支持已验证的重载、泛型限定名、嵌套类型、`global::`、`extern alias` 及参数映射；旧别名受无歧义约束，真实成员的编译器标识优先。具体样本及限制见 [本轮记录](xml-explicit-indexer-status-2026-12-05.md)。
+- [x] **F06-SELECTOR-01 / CLOSED（受限选择器）：** 成员级筛选顶层节，支持属性相等条件和并集；节内可筛选直接子元素或读取明确来源节的内容。选择后继续进行参数映射、本地覆盖、循环检测和预算检查；仍是默认模式。见 [历史记录](xml-selectors-status-2026-12-04.md)。
+- [x] **F06-NULLABLE-EXT / CLOSED：** 具体引用、数组与嵌套泛型按可空节点树替换；方法约束、输入、输出和条件流契约分别比较。编译器方法标识优先于无歧义的旧别名。见 [扩展记录](xml-extensions-status-2026-12-12.md)。
+- [x] **F06-DEPLOYMENT / VERIFIED_BOUNDARY：** 四代 Roslyn、文件与流加载、自包含、单文件与裁剪合计 23 个单元、470 项检查通过。无法取得必要元数据时保守拒绝，见 [部署矩阵](xml-deployment-matrix.md)。
+- [x] **F06-INTERFACE-DISPATCH / CLOSED：** 实例方法、属性和索引器按 `MethodImpl` 识别显式默认实现和重新抽象化；最具体的已记录来源优先，菱形歧义要求 `cref`。
+- [x] **F06-EXT / CLOSED：** `UseXPathSelectors` 可选 XPath 1.0 节点集、其他节和更深层的继承；隔离来源成员，保持顺序、覆盖、映射、循环检查和预算。
+- [x] **F06-NS-LEGACY / CLOSED：** `StrictNamespaceMatching` 按展开名匹配，区分标准和扩展元素；两个新开关默认均关闭。迁移步骤见 [接入说明](document-delivery.md)。
+- [x] **XML-BUDGET-02 / CLOSED：继承展开资源防护。** 成员级和嵌套复制共用深度、节点和字符预算，复制前计入参数重命名后的长度，防止重复继承指数级放大。限制也作用于已有成员级继承，兼容边界见 [接入说明](document-delivery.md)。
 - [x] **O10 / CLOSED：独立异步准备与发布。** scoped 准备器、不可变字符串快照、应用独立访问器、嵌套/并发/取消/异步释放；普通缓存旁路，导出复用。发布存储有容量、版本顺序、失败保留旧值、过期与首次未就绪语义。见 [异步构建](async-document-building.md)。
 - [x] **D05 / CLOSED（固定阅读器）：PDF / Word。** 共享安全阅读树、固定离线 Chromium PDF、真实 OOXML DOCX；目录、表格、模型、示例、中文与大数保真。8 项 CLI 回归及 Word/PDF 52 页视觉检查通过；单文件原子替换。见 [打印导出](print-export.md)。
 - [x] **D03 / CLOSED（显式候选）：对象图缓存恢复。** 已知模型安全复制、循环/共享关系保留、未知节点回退 JSON，8 项正确性测试及四组测量。默认仍为 JSON；额外常驻模型与生产收益须宿主评估。见 [缓存说明](cache-restoration.md)。
@@ -91,6 +108,8 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 
 ## 历史候选验证证据
 
+12 月 12 日 XML 候选的核心 net6/net10 完整套件通过 727 / 729 项；解决方案 8 份 TRX 共 1814 项通过，未跳过。核心库五目标 Release 重建通过。真实编译器和部署矩阵另有 23 个单元、470 项检查，见 [XML 阶段记录](xml-extensions-status-2026-12-12.md) 和 [兼容边界](xml-deployment-matrix.md)。
+
 离线导出测试在之前候选的 net6/net10 各通过 33 项，断网 Chromium、DOCX 阅读树和 PDF 文件生成也已验证。SDK 完整矩阵（`artifacts/sdk-dotted-path-20261204/final/verification.json`） 合计 905 项通过：工具 39、C# codec 两目标各 133、TypeScript codec 134、两目标 C# HTTP 各 91、TypeScript HTTP 各 92、Chromium HTTP 各 50。这些数字来自对应阶段的记录，本次未重跑该矩阵。PDF 当时只检查生成及文件封套，未声称检查文字或视觉呈现，详见 [阶段记录](readable-composition-sdk-dot-status-2026-12-04.md)。
 
 上一阶段 独立审查（`artifacts/sdk-extension-20261204/review.md`） 和 候选清单（`artifacts/sdk-extension-20261204/candidate-manifest.json`） 只对应当时源码；其后的离线渲染器和 SDK 路由器变更见上方阶段记录。
@@ -122,6 +141,7 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 
 - 上轮 O10、D05、D03、D04、D02、D06 的 8/8 记录保持历史完成，见 [上轮记录](followup-status-2026-12-03.md)。
 - 前一阶段 UI-COMPAT-01、AGG-DISCOVERY-03、SDK-NUMBER-02、REVIEW-02 保持 4/4；CT01、NS01–NS06 不重新打开。
+- 上一阶段 SDK-PATH-03、SDK-BROWSER-04、REVIEW-03 的 3/3 记录保留历史身份。DOC-COMPOSITION-01、SDK-DOT-05 和 XML-NESTED-01、XML-NESTED-02、XML-BUDGET-02、F06-OWNER、F06-OWNER-MULTI、F06-OWNER-MULTI-EXT、F06-SELECTOR-01、F06-NULLABLE-BASE、F06-NULLABLE-SUBSTITUTION、F06-EXPLICIT-INDEXER 及 12 月 12 日的 XML 扩展 6/6 已按上述范围实现和验证；剩余外部门禁和批准不触发自动修复。
 - TEST_STATUS：PASS_SCOPED；本地结果不代替远程 CI 或部署验收。PERFORMANCE_EVIDENCE 沿用已验证范围，不批准生产阈值。
 - EXTERNAL_GATE_STATUS：A01、D04-ADOPT、E01、E03、D03-PROD 共 0/5；RELEASE_STATUS：BLOCKED_EXTERNAL_AND_APPROVAL。
 - 剩余兼容选择与产品边界按上述 DEFERRED / ACCEPTED_LIMITATION 分类，不自动扩大修复循环。
