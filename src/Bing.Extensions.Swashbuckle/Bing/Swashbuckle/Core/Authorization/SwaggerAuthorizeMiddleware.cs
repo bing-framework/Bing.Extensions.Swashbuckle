@@ -67,7 +67,10 @@ internal sealed class SwaggerAuthorizeMiddleware
         if (path.Equals(new PathString(_logout)))
         {
             if (HttpMethods.IsGet(context.Request.Method))
+            {
+                _options.ContentSecurityPolicy?.Apply(context, SwaggerContentSecurityPolicyPage.Logout);
                 await WritePageAsync(context, "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>退出 Swagger</title><form method=\"post\">" + AntiforgeryInput(context, antiforgery) + "<button type=\"submit\">确认退出</button></form></html>");
+            }
             else if (HttpMethods.IsPost(context.Request.Method))
             {
                 if (!await ValidateAsync(context, antiforgery)) return;
@@ -117,6 +120,8 @@ internal sealed class SwaggerAuthorizeMiddleware
 
     private bool IsUiPath(PathString path)
     {
+        // MVC 保留固定资源别名；严格模式下也必须经过同一登录/宿主策略，不能被自定义前缀绕过。
+        if (_options.ContentSecurityPolicy != null && path.StartsWithSegments(new PathString("/swagger/resources"))) return true;
         if (_prefix.Length != 0) return path.StartsWithSegments(new PathString(_prefix));
         var urlsPath = new PathString("/" + _options.SwaggerUiOptions.SwaggerDocumentUrlsPath);
         if (path.Equals(urlsPath) || path.Equals(urlsPath.Add(new PathString("/")))) return true;
@@ -169,9 +174,10 @@ internal sealed class SwaggerAuthorizeMiddleware
         context.Response.Redirect(context.Request.PathBase + _prefix + "/index.html");
     }
 
-    private static async Task WriteLoginAsync(HttpContext context, IAntiforgery antiforgery, string message = "", string userName = "")
+    private async Task WriteLoginAsync(HttpContext context, IAntiforgery antiforgery, string message = "", string userName = "")
     {
         var page = await Common.LoadContentAsync("login.html");
+        page = SwaggerCspPage.Prepare(context, _options.ContentSecurityPolicy, SwaggerContentSecurityPolicyPage.Login, page);
         // 先替换模板标记，再插入用户数据，避免用户名被当成模板执行。
         page = page.Replace("%(AntiforgeryInput)", AntiforgeryInput(context, antiforgery))
             .Replace("%(LoginMessage)", HtmlEncoder.Default.Encode(message));

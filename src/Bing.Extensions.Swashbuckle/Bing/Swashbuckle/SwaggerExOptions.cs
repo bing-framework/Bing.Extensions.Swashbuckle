@@ -75,6 +75,9 @@ public class SwaggerExOptions
     /// <summary>文档登录的会话及 Cookie 设置。</summary>
     public SwaggerAuthorizationOptions Authorization { get; set; } = new SwaggerAuthorizationOptions();
 
+    /// <summary>可选的文档页面 CSP。设为非 null 时启用受控首页及注册回调模式。</summary>
+    public SwaggerContentSecurityPolicyOptions ContentSecurityPolicy { get; set; }
+
     /// <summary>
     /// UseSwagger 操作
     /// </summary>

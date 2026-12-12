@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>%(DocumentTitle)</title>
+    <link rel="stylesheet" href="%(StylesPath)">
+    <link rel="icon" type="image/png" href="./favicon-32x32.png" sizes="32x32">
+    <style>
+        html { box-sizing: border-box; overflow-y: scroll; }
+        *, *:before, *:after { box-sizing: inherit; }
+        body { margin: 0; background: #fafafa; }
+        .swagger-ui .topbar .swagger-logout { color: #fff; border-color: #fff; }
+    </style>
+    %(HeadContent)
+</head>
+<body>
+    <div id="swagger-ui"></div>
+    <div id="bing-swagger-config" hidden>%(ConfigData)</div>
+    <script src="%(ScriptBundlePath)"%(CspNonceAttribute)></script>
+    <script src="%(ScriptPresetsPath)"%(CspNonceAttribute)></script>
+    <script src="resources?name=authorization-storage.js"%(CspNonceAttribute)></script>
+    <script src="resources?name=registered-callbacks.js"%(CspNonceAttribute)></script>
+    <script src="resources?name=csp-initializer.js"%(CspNonceAttribute)></script>
+</body>
+</html>

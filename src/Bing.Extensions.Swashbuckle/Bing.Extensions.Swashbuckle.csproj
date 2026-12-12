@@ -29,6 +29,8 @@
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\index.html" />
         <EmbeddedResource Include="Bing\Swashbuckle\Resources\authorization-storage.js" />
         <EmbeddedResource Include="Bing\Swashbuckle\Resources\registered-callbacks.js" />
+        <EmbeddedResource Include="Bing\Swashbuckle\Resources\csp-index.html" />
+        <EmbeddedResource Include="Bing\Swashbuckle\Resources\csp-initializer.js" />
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\jquery-3.7.1.min.js" />
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\lang\zh-cn.js" />
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\login.html" />

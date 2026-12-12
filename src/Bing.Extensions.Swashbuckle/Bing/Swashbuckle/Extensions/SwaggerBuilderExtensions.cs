@@ -45,6 +45,7 @@ public static class SwaggerBuilderExtensions
         ui.RoutePrefix = (ui.RoutePrefix ?? string.Empty).Trim('/');
         context.BuildSwaggerEndpoint(ui, app.ApplicationServices.GetRequiredService<IOptions<SwaggerGenOptions>>().Value);
         if (options.EnableAuthorization()) app.UseMiddleware<SwaggerAuthorizeMiddleware>();
+        if (options.ContentSecurityPolicy != null) SwaggerCspUI.Use(app, options, ui);
         var resourcePath = "/" + (ui.RoutePrefix.Length == 0 ? "" : ui.RoutePrefix + "/") + "resources";
         app.Use(async (http, next) =>
         {
