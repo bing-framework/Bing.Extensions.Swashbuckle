@@ -1,0 +1,89 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Explicit exact numeric string wire candidate", "version": "2.0.0-candidate" },
+  "paths": {
+    "/v2/exact/echo": {
+      "post": {
+        "operationId": "Echo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExactPayload" },
+              "examples": {
+                "limits": {
+                  "value": {
+                    "signed": -9223372036854775808,
+                    "unsigned": 18446744073709551615,
+                    "amount": 12345678901234567890123456.78,
+                    "kind": 9223372036854775807,
+                    "nullableSigned": null,
+                    "signedValues": [9007199254740991, 9007199254740992, 9007199254740993],
+                    "amountsByKey": { "精确金额": -12345678901234567890123456.78 },
+                    "forceError": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exactly echoed string wire payload",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExactPayload" } } }
+          },
+          "400": {
+            "description": "Invalid string contract or requested typed precision error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PrecisionError" },
+                "example": { "code": 9223372036854775807, "message": "invalid-input", "detail": null }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ExactPayload": {
+        "type": "object",
+        "required": ["signed", "unsigned", "amount", "kind", "signedValues", "amountsByKey"],
+        "properties": {
+          "signed": { "type": "integer", "format": "int64", "minimum": -9223372036854775808, "maximum": 9223372036854775807, "default": 9007199254740993, "example": 9223372036854775807 },
+          "unsigned": { "type": "integer", "format": "uint64", "minimum": 0, "maximum": 18446744073709551615, "example": 18446744073709551615 },
+          "amount": { "type": "number", "format": "decimal", "minimum": -79228162514264337593543950335, "maximum": 79228162514264337593543950335, "example": 12345678901234567890123456.78 },
+          "kind": { "$ref": "#/components/schemas/NumericKind" },
+          "nullableSigned": { "type": "integer", "format": "int64", "nullable": true, "default": null },
+          "signedValues": { "type": "array", "items": { "type": "integer", "format": "int64" } },
+          "amountsByKey": { "type": "object", "additionalProperties": { "type": "number", "format": "decimal" } },
+          "forceError": { "type": "boolean", "default": false }
+        }
+      },
+      "NumericKind": { "type": "integer", "format": "int64", "enum": [-9223372036854775808, 0, 9223372036854775807], "default": 9223372036854775807 },
+      "PrecisionError": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "integer", "format": "int64" },
+          "message": { "type": "string" },
+          "detail": { "$ref": "#/components/schemas/NullableExactPayload" }
+        }
+      },
+      "NullableExactPayload": {
+        "type": "object", "nullable": true,
+        "properties": {
+          "signed": { "$ref": "#/components/schemas/ExactPayload/properties/signed" },
+          "unsigned": { "$ref": "#/components/schemas/ExactPayload/properties/unsigned" },
+          "amount": { "$ref": "#/components/schemas/ExactPayload/properties/amount" },
+          "kind": { "$ref": "#/components/schemas/NumericKind" },
+          "nullableSigned": { "$ref": "#/components/schemas/ExactPayload/properties/nullableSigned" },
+          "signedValues": { "type": "array", "items": { "$ref": "#/components/schemas/ExactPayload/properties/signedValues/items" } },
+          "amountsByKey": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/ExactPayload/properties/amountsByKey/additionalProperties" } },
+          "forceError": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}
