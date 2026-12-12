@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Bing.Extensions.Swashbuckle.FluentValidation.Tests</AssemblyName>
+    <DefineConstants>$(DefineConstants);FV12</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="FluentValidation" Version="12.2.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.13" />
+    <ProjectReference Include="../../src/Bing.Extensions.Swashbuckle.FluentValidation/Bing.Extensions.Swashbuckle.FluentValidation.csproj" />
+    <Compile Include="../Bing.Extensions.Swashbuckle.FluentValidation.Tests/*.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

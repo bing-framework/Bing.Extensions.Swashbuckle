@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../common.props" />
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.0;netcoreapp3.1;net5.0;net6.0;net10.0</TargetFrameworks>
+    <AssemblyName>Bing.Extensions.Swashbuckle.FluentValidation</AssemblyName>
+    <PackageId>Bing.Extensions.Swashbuckle.FluentValidation</PackageId>
+    <Description>将显式选择的 FluentValidation 静态请求规则投影到 Swagger / OpenAPI。</Description>
+    <DocumentationFile>$(MSBuildProjectDirectory)/obj/$(Configuration)/$(TargetFramework)/$(AssemblyName).xml</DocumentationFile>
+    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj" />
+    <PackageReference Include="FluentValidation" Version="[11.12.0,12.0.0)" Condition="'$(TargetFramework)' != 'net10.0'" />
+    <PackageReference Include="FluentValidation" Version="[11.12.0,13.0.0)" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Bing.Extensions.Swashbuckle.FluentValidation.Tests" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'netstandard2.0'">
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>
