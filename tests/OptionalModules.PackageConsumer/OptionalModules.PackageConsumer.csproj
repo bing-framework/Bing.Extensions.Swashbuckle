@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFrameworks>net6.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Bing.Extensions.Swashbuckle" Version="$(TestPackageVersion)" />
+    <PackageReference Include="Bing.Extensions.Swashbuckle.Scalar" Version="$(TestPackageVersion)" />
+    <PackageReference Include="Bing.Extensions.Swashbuckle.Aggregation" Version="$(TestPackageVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <None Update="scalar-fixture.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequireCandidateVersion" BeforeTargets="CollectPackageReferences;PrepareForBuild">
+    <Error Condition="'$(TestPackageVersion)' == ''" Text="Run eng/verify-optional-package-consumer.ps1 or supply TestPackageVersion for the local candidate packages." />
+  </Target>
+</Project>

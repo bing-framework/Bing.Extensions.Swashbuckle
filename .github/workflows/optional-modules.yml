@@ -1,0 +1,49 @@
+name: Optional Swagger modules
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Test Scalar module
+        run: dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release --logger trx --results-directory artifacts/optional-tests/Scalar
+      - name: Test Aggregation module
+        run: dotnet test tests/Bing.Extensions.Swashbuckle.Aggregation.Tests -c Release --logger trx --results-directory artifacts/optional-tests/Aggregation
+      - name: Audit Scalar dependencies
+        run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle.Scalar/Bing.Extensions.Swashbuckle.Scalar.csproj artifacts/optional-audit-Scalar.json
+      - name: Audit Aggregation dependencies
+        run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle.Aggregation/Bing.Extensions.Swashbuckle.Aggregation.csproj artifacts/optional-audit-Aggregation.json
+      - name: Pack and verify local optional package consumer
+        shell: pwsh
+        run: ./eng/verify-optional-package-consumer.ps1
+      - name: Verify Scalar net6 package consumer
+        shell: pwsh
+        run: ./eng/verify-optional-package-consumer.ps1 -Framework net6.0
+      - name: Verify aggregation parser process boundaries
+        shell: pwsh
+        run: ./eng/verify-aggregation-boundaries.ps1 -OutputDirectory artifacts/aggregation-boundaries
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: optional-modules-evidence
+          path: |
+            artifacts/optional-tests
+            artifacts/optional-audit-*.json
+            artifacts/optional-package-consumer/*/*.json
+            artifacts/optional-package-consumer/*/*.log
+            artifacts/optional-package-consumer/*/NuGet.Config
+            artifacts/optional-package-consumer/*/packages/*.nupkg
+            artifacts/aggregation-boundaries
