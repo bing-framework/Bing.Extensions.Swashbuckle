@@ -112,7 +112,7 @@ Swagger 2 没有原生 HTTP Bearer 类型：导出器将它映射成名为 `Auth
 
 脚本构建 .NET 10 示例，导出 Demo、Minimal、NoGroup 的 v1/v2，共六份文档、每份四种格式。示例应用的 `--export-openapi <directory>` 模式使用不监听网络的 `OfflineExportServer`：正常启动宿主以初始化 Minimal API 元数据，然后导出并停止。导出库本身不会启动宿主，也不会为其他应用猜测启动方式。宿主启动的后台服务仍按该宿主自身配置运行。
 
-HTML 是独立只读页面，直接打开文件即可使用；不加载外部 CDN 或网络资源，不保存登录会话和 Token。本地内联脚本用于搜索和模型链接。页面提供接口目录、请求/响应及示例定义、模型和安全声明；不支持 Try it out。Markdown 提供对应的阅读内容，JSON/YAML 用于工具链。Word/PDF 不在本批范围。
+HTML 是独立只读页面，直接打开文件即可使用；不加载外部 CDN 或网络资源，不保存登录会话和 Token。本地内联脚本用于搜索和模型链接。页面提供接口目录、请求/响应及示例定义、模型和安全声明；不支持 Try it out。Markdown 提供对应的阅读内容，JSON/YAML 用于工具链。Word/PDF 通过独立工具从 HTML 阅读树生成，见 [打印导出](print-export.md)。
 
 HTML 和 Markdown 会标出 `allOf`、`oneOf`、`anyOf` 的类型、分支及可解析分支的直接属性。本地组件引用提供模型链接；Markdown 模型锚点需阅读器保留内联 HTML。缺失、外部或循环引用保留原文，不发起网络请求。必填标记只反映属性所在分支，不推断合并后的约束。每个模型最多展开 128 个分支及 256 个分支属性，类型摘要亦有深度和节点上限；超过时显示截断提示，完整定义仍可在原始 JSON 中查看。此阅读能力不是 JSON Schema 校验器，也不改变导出的 JSON/YAML。
 
