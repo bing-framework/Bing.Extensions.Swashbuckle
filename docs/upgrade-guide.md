@@ -186,6 +186,12 @@ Swagger 登录 Cookie 只控制是否能读取 UI 和 OpenAPI 文档；`UseToken
 
 ## 依赖版本与验证
 
+F07 以独立可选包 `Bing.Extensions.Swashbuckle.FluentValidation` 交付；核心包不依赖 FluentValidation。适配包使用 FV 11.12.0 编译，旧目标限制 FV 11，net10 支持已验证的 FV 11.12.0 / 12.2.0。安装后需显式映射模型/操作，宿主继续负责 `ValidateAsync` 与真实错误响应。
+
+默认不推导 `required`，具名 RuleSet 默认不包含未命名规则；文档选择必须与运行时一致。投影会生成操作专属请求 Schema，SDK 请求类型名可能变化。文档生成依赖必须支持同步释放。正则和子验证器均受公开元数据限制，需使用明确的静态映射；配置、诊断和 NSwag 的 UInt64 枚举限制见 [FluentValidation 接入指南](fluentvalidation.md)。
+
+同时修复 net6 Swagger UI 对多方案 Token 配置数组的序列化兼容性，插件会解析编码后的方案列表并继续兼容原数组格式，存储键和授权状态行为不变。
+
 新增的 F10 SDK 工具以仓库脚本交付，核心包 API、五目标和发布版本不变。`.NET 10` 示例的 Echo/Upload 改用具名响应 DTO，保持 JSON 字段，并新增分页/可空/错误响应端点。客户端生成不恢复 Swagger UI Token，也不携带文档登录 Cookie；凭据由调用应用提供。工具版本、可选表单模板、TypeScript 错误/大整数边界及输出目录再生约定见 [SDK 生成指南](sdk-generation.md)。
 
 依赖仍使用 Swashbuckle.AspNetCore 7.3.2 和 OpenAPI 1.x。NuGet 审计发现 Microsoft.OpenApi.Readers 低于 1.6.30 易受 YAML 别名展开导致的拒绝服务影响；修复版本为 1.6.30，公告评级为 High：[GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)。因此 Readers/OpenAPI 固定到 1.6.30；没有因此升级到 Swashbuckle 10，也没有更改 Bing.Extensions.Swashbuckle 发布版本号。

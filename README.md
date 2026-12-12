@@ -5,6 +5,14 @@
 
 Bing.Extensions.Swashbuckle 为 Swashbuckle.AspNetCore 提供 API 分组、文档登录、枚举描述、上传参数、通用参数、响应头、URL 格式和文档缓存等扩展。
 
+新增可选能力见 [Scalar UI](docs/scalar.md)、[宿主授权与共享会话](docs/enterprise-authorization.md)、[微服务文档入口](docs/aggregation.md)。历史审查文件保留当时结论，不作为最新状态。
+
+后续功能已提供独立接入说明：[异步构建与快照发布](docs/async-document-building.md)、[PDF / Word 导出](docs/print-export.md)、[可选缓存恢复](docs/cache-restoration.md)、[SDK 精确数值字符串协议](docs/sdk-numeric-strings.md)、[网关文档合并](docs/aggregation-merge.md)、[租户与权限隔离](docs/tenant-documents.md)。它们均需显式启用，当前默认协议和缓存策略不变。
+
+继续扩展的能力见 [Scalar net6/net10](docs/scalar.md)、[可信宿主动态聚合配置](docs/aggregation-catalog.md) 和 [保留 number 协议的精确 SDK](docs/sdk-number-wire.md)。
+
+文档页面现支持显式启用的 [CSP Nonce / Hash 模式](docs/content-security-policy.md)，覆盖登录、Swagger UI、OAuth 回调和 Scalar；Scalar 的第三方动态样式例外及固定版本验收范围已单独说明。
+
 ## 支持范围与依赖
 
 当前包保留以下目标框架，并增加 `net10.0`：
@@ -220,6 +228,10 @@ net6/net10 的 `AddSwaggerEx` 幂等注册 Endpoint ApiExplorer。对端点或 .
 - [.NET 10 示例](samples/Bing.Samples.Api_v10/MinimalDemoEndpoints.cs)：Asp.Versioning 版本路由、TypedResults/联合结果、路由组、授权和文件上传。示例上传使用显式 Bearer 验证并说明 DisableAntiforgery 的适用条件；使用 Cookie 验证的业务端点应配置防伪服务与中间件。
 
 运行：`dotnet run --project samples/Bing.Samples.MinimalApi_v6` 或 `dotnet run --project samples/Bing.Samples.Api_v10`。示例业务 Bearer 为 `demo-bearer`，QueryKey 为 `demo-query-key`，仅用于本地演示。
+
+## FluentValidation 可选适配
+
+需要把显式选择的 FluentValidation 静态规则投影到请求 Schema 时，可安装可选包：`dotnet add package Bing.Extensions.Swashbuckle.FluentValidation`。它不替代运行时验证，也不会自动执行 validator。接入、支持规则、子验证器映射和限制见 [FluentValidation 指南](docs/fluentvalidation.md)，可运行示例位于 [Bing.Samples.FluentValidation](samples/Bing.Samples.FluentValidation/)（net6/FV11 与 net10/FV12）。
 
 ## 文档缓存
 
