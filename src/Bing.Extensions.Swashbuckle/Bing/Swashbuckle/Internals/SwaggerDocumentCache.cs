@@ -14,7 +14,7 @@ internal sealed class SwaggerDocumentCache : ISwaggerDocumentCache
 {
     private sealed class Entry
     {
-        public Lazy<Task<string>> Snapshot;
+        public Lazy<Task<CachedDocument>> Snapshot;
         public DateTimeOffset Expires;
         public bool Completed;
         public long LastAccess;
@@ -32,6 +32,8 @@ internal sealed class SwaggerDocumentCache : ISwaggerDocumentCache
     {
         if (options.Capacity < 1 || options.EntryLifetime <= TimeSpan.Zero)
             throw new ArgumentException("Swagger cache capacity and entry lifetime must be positive.");
+        if (!System.Enum.IsDefined(typeof(SwaggerCacheRestorationMode), options.RestorationMode))
+            throw new ArgumentOutOfRangeException(nameof(options.RestorationMode));
         _options = options;
         _utcNow = utcNow;
     }
@@ -52,7 +54,8 @@ internal sealed class SwaggerDocumentCache : ISwaggerDocumentCache
             { _entries.Remove(key); entry = null; }
             if (entry == null)
             {
-                entry = new Entry { Snapshot = new Lazy<Task<string>>(generate, LazyThreadSafetyMode.ExecutionAndPublication) };
+                entry = new Entry { Snapshot = new Lazy<Task<CachedDocument>>(async () =>
+                    new CachedDocument(await generate().ConfigureAwait(false), _options.RestorationMode), LazyThreadSafetyMode.ExecutionAndPublication) };
                 // 旧版本正在处理的请求仍能完成，但不重新占用新版本的缓存。
                 if (version == _latestVersion) _entries[key] = entry;
                 Trim(now);
@@ -71,7 +74,7 @@ internal sealed class SwaggerDocumentCache : ISwaggerDocumentCache
                     Trim(_utcNow());
                 }
             }
-            return LosslessOpenApiJson.ReadDocument(snapshot);
+            return snapshot.Restore();
         }
         catch
         {
@@ -100,4 +103,20 @@ internal sealed class SwaggerDocumentCache : ISwaggerDocumentCache
             foreach (var key in _entries.Keys.Where(item => item.Document == documentName).ToArray()) _entries.Remove(key);
     }
     internal int Count { get { lock (_gate) return _entries.Count; } }
+
+    private sealed class CachedDocument
+    {
+        private readonly string _json;
+        private readonly OpenApiDocument _template;
+        public CachedDocument(string json, SwaggerCacheRestorationMode mode)
+        {
+            _json = json;
+            if (mode != SwaggerCacheRestorationMode.ObjectGraph) return;
+            var parsed = LosslessOpenApiJson.ReadDocument(json);
+            // 先验证整张图能被可靠复制，未知扩展只回退，不保留半成品或共享节点。
+            if (OpenApiGraphCloner.TryClone(parsed, out var template)) _template = template;
+        }
+        public OpenApiDocument Restore() => _template != null && OpenApiGraphCloner.TryClone(_template, out var copy)
+            ? copy : LosslessOpenApiJson.ReadDocument(_json);
+    }
 }

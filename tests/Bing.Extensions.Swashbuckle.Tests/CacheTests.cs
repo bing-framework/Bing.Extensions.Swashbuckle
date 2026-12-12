@@ -147,7 +147,7 @@ public class CacheTests
         Assert.Equal(1, count.Calls);
     }
 
-    internal static ServiceProvider CreateServices(GenerationCounter count, MutableDescriptions descriptions = null)
+    internal static ServiceProvider CreateServices(GenerationCounter count, MutableDescriptions descriptions = null, Action<SwaggerGenOptions> configure = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -158,6 +158,7 @@ public class CacheTests
             options.SwaggerDoc("v1", new OpenApiInfo { Title = "original", Version = "v1" });
             options.SwaggerDoc("v2", new OpenApiInfo { Title = "original", Version = "v2" });
             options.DocumentFilter<CountingFilter>(count);
+            configure?.Invoke(options);
         });
         services.AddSwaggerCaching();
         return services.BuildServiceProvider();
