@@ -1,0 +1,6 @@
+{
+  "name": "bing-swagger-scalar-assets",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": { "@scalar/api-reference": "1.86.1" }
+}

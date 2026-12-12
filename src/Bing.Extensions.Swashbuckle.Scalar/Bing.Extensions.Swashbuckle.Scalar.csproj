@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../common.props" />
+  <PropertyGroup>
+    <TargetFrameworks>net6.0;net10.0</TargetFrameworks>
+    <Description>Optional self-hosted Scalar reference for Bing Swagger.</Description>
+    <DocumentationFile>$(MSBuildProjectDirectory)/obj/$(Configuration)/$(TargetFramework)/$(AssemblyName).xml</DocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <EmbeddedResource Include="Resources/scalar-init.js" LogicalName="Bing.Swashbuckle.Scalar.Resources.scalar-init.js" />
+  </ItemGroup>
+</Project>
