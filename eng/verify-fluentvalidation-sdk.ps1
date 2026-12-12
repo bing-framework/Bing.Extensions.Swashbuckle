@@ -2,6 +2,8 @@ $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $taskRoot
 try {
+    python eng/sdk/check-numeric-boundaries.py artifacts/fluentvalidation/openapi/openapi-v1.json artifacts/fluentvalidation/sdk-numeric-report.json
+    if ($LASTEXITCODE -ne 0) { throw 'SDK numeric compatibility report failed.' }
     # Canonical generation is retained separately, including the documented UInt64 tool limitation.
     & ./eng/generate-clients.ps1 -InputDirectory artifacts/fluentvalidation/openapi -OutputDirectory artifacts/fluentvalidation/sdk-full
     python eng/prepare-fluentvalidation-sdk-fixture.py
