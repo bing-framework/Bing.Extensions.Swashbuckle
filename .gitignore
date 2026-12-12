@@ -262,3 +262,4 @@ __pycache__/
 *.pyc
 
 Bing.Extensions.Swashbuckle.xml
+/src/Bing.Extensions.Swashbuckle.Scalar/Bing.Extensions.Swashbuckle.Scalar.xml
