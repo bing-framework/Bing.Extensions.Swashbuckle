@@ -38,6 +38,7 @@ public static partial class Extensions
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<CookieAuthenticationOptions>, ConfigureSwaggerCookieOptions>());
         }
         setupAction?.Invoke(options);
+        services.AddSwaggerDocumentBuilding();
         services.TryAddSingleton<BuildContext>();
         services.TryAddTransient<ISchemaGenerator, FixSchemaGenerator>();
         services.TryAddEnumerable(ServiceDescriptor.Transient<IApplicationModelProvider, ProduceResponseTypeModelProvider>());
@@ -53,6 +54,7 @@ public static partial class Extensions
     /// <summary>添加缓存并配置快照容量与绝对有效期；必须在 AddSwaggerGen 后调用。</summary>
     public static IServiceCollection AddSwaggerCaching(this IServiceCollection services, Action<SwaggerCachingOptions> configure)
     {
+        services.AddSwaggerDocumentBuilding();
         services.AddOptions<SwaggerCachingOptions>();
         if (configure != null) services.Configure(configure);
         services.TryAddSingleton<SwaggerDocumentCache>();

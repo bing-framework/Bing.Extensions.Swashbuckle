@@ -15,16 +15,20 @@ internal sealed class CachingSwaggerProvider : ISwaggerProvider, IAsyncSwaggerPr
     private readonly SwaggerGenerator _generator;
     private readonly IApiDescriptionGroupCollectionProvider _descriptions;
     private readonly SwaggerDocumentCache _cache;
+    private readonly SwaggerDocumentSnapshotAccessor _snapshots;
 
-    public CachingSwaggerProvider(SwaggerGenerator generator, IApiDescriptionGroupCollectionProvider descriptions, SwaggerDocumentCache cache)
-    { _generator = generator; _descriptions = descriptions; _cache = cache; }
+    public CachingSwaggerProvider(SwaggerGenerator generator, IApiDescriptionGroupCollectionProvider descriptions, SwaggerDocumentCache cache,
+        SwaggerDocumentSnapshotAccessor snapshots)
+    { _generator = generator; _descriptions = descriptions; _cache = cache; _snapshots = snapshots; }
 
     public OpenApiDocument GetSwagger(string documentName, string host = null, string basePath = null) =>
+        _snapshots.Current != null ? _generator.GetSwagger(documentName, host, basePath) :
         _cache.GetAsync(documentName, host, basePath, _descriptions.ApiDescriptionGroups.Version,
             () => Task.FromResult(Serialize(_generator.GetSwagger(documentName, host, basePath))))
         .GetAwaiter().GetResult();
 
     public Task<OpenApiDocument> GetSwaggerAsync(string documentName, string host = null, string basePath = null) =>
+        _snapshots.Current != null ? _generator.GetSwaggerAsync(documentName, host, basePath) :
         _cache.GetAsync(documentName, host, basePath, _descriptions.ApiDescriptionGroups.Version, async () =>
             Serialize(await _generator.GetSwaggerAsync(documentName, host, basePath).ConfigureAwait(false)));
 

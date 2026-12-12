@@ -37,7 +37,7 @@ public static class SwaggerExportExtensions
             throw new ArgumentOutOfRangeException(nameof(options.Formats));
         cancellationToken.ThrowIfCancellationRequested();
         var directory = Path.GetFullPath(options.OutputDirectory);
-        await using var scope = new ExportScope(services.CreateScope());
+        await using var scope = new SwaggerAsyncScope(services.CreateScope());
         var scoped = scope.ServiceProvider;
         var names = (options.DocumentNames.Count == 0
             ? scoped.GetRequiredService<IOptions<SwaggerGeneratorOptions>>().Value.SwaggerDocs.Keys.AsEnumerable()
@@ -46,18 +46,13 @@ public static class SwaggerExportExtensions
             throw new ArgumentException("Swagger export requires at least one non-empty document name.");
         if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length)
             throw new ArgumentException("Swagger document names must be distinct on case-insensitive filesystems.");
-        var asyncProvider = scoped.GetService<IAsyncSwaggerProvider>();
-        var syncProvider = asyncProvider == null ? scoped.GetRequiredService<ISwaggerProvider>() : null;
         var logger = scoped.GetService<ILoggerFactory>()?.CreateLogger("Bing.Swashbuckle.Export") ?? NullLogger.Instance;
         var outputs = new List<KeyValuePair<string, string>>();
         foreach (var name in names)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var generated = asyncProvider != null
-                ? await asyncProvider.GetSwaggerAsync(name, options.Host, options.BasePath).ConfigureAwait(false)
-                : syncProvider.GetSwagger(name, options.Host, options.BasePath);
-            // 自定义 Provider 也可能返回共享实例；必须在转换和 Swagger 2 降级之前隔离。
-            var document = LosslessOpenApiJson.ReadDocument(CachingSwaggerProvider.Serialize(generated));
+            var document = await SwaggerDocumentBuildExtensions.BuildInScopeAsync(scoped, name,
+                options.Host, options.BasePath, false, cancellationToken).ConfigureAwait(false);
             options.TransformDocument?.Invoke(name, document);
             if (options.SerializeAsV2)
             {
@@ -125,17 +120,4 @@ public static class SwaggerExportExtensions
         }
     }
 
-    // 旧 DI 没有 CreateAsyncScope 扩展；保留其同步释放，同时等待现代 DI 的异步释放。
-    private sealed class ExportScope : IAsyncDisposable
-    {
-        private readonly IServiceScope _scope;
-        public ExportScope(IServiceScope scope) => _scope = scope;
-        public IServiceProvider ServiceProvider => _scope.ServiceProvider;
-        public ValueTask DisposeAsync()
-        {
-            if (_scope is IAsyncDisposable asyncScope) return asyncScope.DisposeAsync();
-            _scope.Dispose();
-            return default;
-        }
-    }
 }
