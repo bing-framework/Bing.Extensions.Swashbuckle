@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net6.0;net10.0</TargetFrameworks>
+    <AssemblyName>XmlDeploymentProbe</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- 故意不用程序集相邻名称；每个用例只导入两个真实编译生成的 XML 成员。 -->
+    <DocumentationFile>$(OutputPath)fixture-comments.xml</DocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;NETSDK1138</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerGen" Version="7.3.2" />
+    <!-- 运行真实 XML 构建路径，且不触碰生产项目共享的 obj/output。 -->
+    <Compile Include="../../src/Bing.Extensions.Swashbuckle/Bing/Swashbuckle/XmlComments/*.cs"
+             Link="Production/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishTrimmed)' == 'true'">
+    <!-- 此矩阵仅验证显式保留反射模型的裁剪宿主，不承诺任意裁剪设置。 -->
+    <TrimmerRootAssembly Include="XmlDeploymentProbe" />
+  </ItemGroup>
+</Project>

@@ -40,14 +40,16 @@ internal static class XmlCommentsDocumentBuilder
             }
 
             var root = document.Root;
-            if (root == null || root.Name.LocalName != "doc")
+            bool Matches(XElement node, string name) =>
+                options.StrictNamespaceMatching ? node.Name == name : node.Name.LocalName == name;
+            if (root == null || !Matches(root, "doc"))
                 throw new InvalidOperationException($"Swagger XML comments file '{source.Path}' must have a <doc> root element.");
 
-            var memberList = root.Elements().FirstOrDefault(element => element.Name.LocalName == "members");
+            var memberList = root.Elements().FirstOrDefault(element => Matches(element, "members"));
             if (memberList == null)
                 continue;
 
-            foreach (var element in memberList.Elements().Where(element => element.Name.LocalName == "member"))
+            foreach (var element in memberList.Elements().Where(element => Matches(element, "member")))
             {
                 var name = (string)element.Attribute("name");
                 if (string.IsNullOrWhiteSpace(name))
@@ -63,7 +65,7 @@ internal static class XmlCommentsDocumentBuilder
         }
 
         if (options.ResolveInheritdoc)
-            new XmlCommentInheritanceResolver(members, options.Assemblies).ResolveAll();
+            new XmlCommentInheritanceResolver(members, options).ResolveAll();
 
         var merged = new XDocument(
             new XElement("doc",

@@ -16,8 +16,14 @@ public sealed class SwaggerXmlCommentsOptions
     /// <summary>是否将 Controller 摘要用作标签说明。</summary>
     public bool IncludeControllerComments { get; set; }
 
-    /// <summary>是否解析成员级 inheritdoc。</summary>
+    /// <summary>是否解析成员级及受支持注释节中的 inheritdoc。</summary>
     public bool ResolveInheritdoc { get; set; } = true;
+
+    /// <summary>是否允许可信 XML 使用 XPath 1.0 节点选择器和深层继承。默认只允许受限语法。</summary>
+    public bool UseXPathSelectors { get; set; }
+
+    /// <summary>是否按完整 XML 名称匹配注释节，并只将无命名空间的标准标签解释为继承指令和参数引用。</summary>
+    public bool StrictNamespaceMatching { get; set; }
 
     /// <summary>是否跳过不存在的 XML 文件。</summary>
     public bool IgnoreMissingFiles { get; set; }
@@ -48,7 +54,9 @@ public sealed class SwaggerXmlCommentsOptions
             xmlPaths.ToArray(),
             IncludeControllerComments,
             ResolveInheritdoc,
-            IgnoreMissingFiles);
+            IgnoreMissingFiles,
+            UseXPathSelectors,
+            StrictNamespaceMatching);
     }
 }
 
@@ -59,13 +67,17 @@ internal sealed class SwaggerXmlCommentsOptionsSnapshot
         string[] xmlPaths,
         bool includeControllerComments,
         bool resolveInheritdoc,
-        bool ignoreMissingFiles)
+        bool ignoreMissingFiles,
+        bool useXPathSelectors,
+        bool strictNamespaceMatching)
     {
         Assemblies = assemblies;
         XmlPaths = xmlPaths;
         IncludeControllerComments = includeControllerComments;
         ResolveInheritdoc = resolveInheritdoc;
         IgnoreMissingFiles = ignoreMissingFiles;
+        UseXPathSelectors = useXPathSelectors;
+        StrictNamespaceMatching = strictNamespaceMatching;
     }
 
     public Assembly[] Assemblies { get; }
@@ -73,4 +85,6 @@ internal sealed class SwaggerXmlCommentsOptionsSnapshot
     public bool IncludeControllerComments { get; }
     public bool ResolveInheritdoc { get; }
     public bool IgnoreMissingFiles { get; }
+    public bool UseXPathSelectors { get; }
+    public bool StrictNamespaceMatching { get; }
 }
