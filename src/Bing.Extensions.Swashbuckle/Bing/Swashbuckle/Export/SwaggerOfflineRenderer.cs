@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -12,6 +13,11 @@ internal static class SwaggerOfflineRenderer
 {
     private static readonly HashSet<string> Methods = new(StringComparer.Ordinal)
         { "get", "put", "post", "delete", "options", "head", "patch", "trace" };
+    private static readonly string[] CompositionKeywords = { "allOf", "oneOf", "anyOf" };
+    private const int MaxCompositionBranches = 128;
+    private const int MaxCompositionProperties = 256;
+    private const int MaxSchemaTypeNodes = 128;
+    private const int MaxSchemaTypeDepth = 12;
 
     public static string Html(string name, string json)
     {
@@ -20,7 +26,9 @@ internal static class SwaggerOfflineRenderer
         var title = Text(root.GetProperty("info"), "title");
         var result = new StringBuilder("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
             .Append(Encode(title)).Append("</title><style>")
-            .Append("*{box-sizing:border-box}body{margin:0;background:#f6f8fb;color:#172b4d;font:16px/1.6 system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:32px 20px}header,article,section{background:white;border:1px solid #dce3ec;border-radius:10px;padding:24px;margin-bottom:20px}h1{margin:0;font-size:30px}h2{font-size:21px;overflow-wrap:anywhere}h3{font-size:17px}a{color:#1758a8;overflow-wrap:anywhere}nav ul{padding-left:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f3f8;border-radius:6px;padding:16px;font:13px/1.6 ui-monospace,monospace}summary{cursor:pointer;font-weight:600}.note{color:#52647a}.description{white-space:pre-wrap}details{margin:12px 0}footer{color:#52647a}@media(max-width:600px){main{padding:16px 10px}header,article,section{padding:16px}h1{font-size:24px}}")
+            .Append("*{box-sizing:border-box}body{margin:0;background:#f6f8fb;color:#172b4d;font:16px/1.6 system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:32px 20px}header,article,section{background:white;border:1px solid #dce3ec;border-radius:10px;padding:24px;margin-bottom:20px}h1{margin:0;font-size:30px}h2{font-size:21px;overflow-wrap:anywhere}h3{font-size:17px}a{color:#1758a8;overflow-wrap:anywhere}nav ul{padding-left:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f3f8;border-radius:6px;padding:16px;font:13px/1.6 ui-monospace,monospace}summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}.note{color:#52647a}.description{white-space:pre-wrap}details{margin:12px 0}footer{color:#52647a}@media(max-width:600px){main{padding:16px 10px}header,article,section{padding:16px}h1{font-size:24px}}")
+            .Append("table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border:1px solid #dce3ec;overflow-wrap:anywhere}input{font:inherit;padding:8px;width:100%}[hidden]{display:none}")
+            .Append("#schemas table{table-layout:fixed}#schemas th:nth-child(1){width:24%}#schemas th:nth-child(2){width:12%}#schemas th:nth-child(3),#schemas th:nth-child(4){width:32%}")
             .Append("</style></head><body><main><header><h1>").Append(Encode(title))
             .Append("</h1><p class=\"note\">文档：").Append(Encode(name)).Append(" · 版本：")
             .Append(Encode(Text(root.GetProperty("info"), "version")))
@@ -30,20 +38,31 @@ internal static class SwaggerOfflineRenderer
         for (var index = 0; index < operations.Length; index++)
             result.Append("<li><a href=\"#operation-").Append(index).Append("\">")
                 .Append(Encode(operations[index].Title)).Append(" — ").Append(Encode(Text(operations[index].Value, "summary"))).Append("</a></li>");
-        result.Append("</ul><a href=\"#complete-document\">完整文档与模型定义</a></nav></header>");
+        result.Append("</ul><a href=\"#schemas\">模型索引</a> · <a href=\"#complete-document\">完整文档与模型定义</a></nav><label for=\"search\">搜索接口、参数和响应</label><input id=\"search\" type=\"search\"><p id=\"search-count\" role=\"status\"></p></header>");
         for (var index = 0; index < operations.Length; index++)
         {
             var operation = operations[index];
             result.Append("<article id=\"operation-").Append(index).Append("\"><h2>").Append(Encode(operation.Title))
                 .Append("</h2><h3>").Append(Encode(Text(operation.Value, "summary"))).Append("</h3><p class=\"description\">")
                 .Append(Encode(Text(operation.Value, "description"))).Append("</p>");
-            if (operation.Path.TryGetProperty("parameters", out var parameters))
-                result.Append("<details><summary>路径共享参数</summary><pre>").Append(Encode(parameters.GetRawText())).Append("</pre></details>");
-            result.Append("<details open><summary>请求、响应与示例定义</summary><pre>")
+            AppendHtmlTables(result, root, operation.Path, operation.Value);
+            result.Append("<details><summary>请求、响应与示例定义</summary><pre>")
                 .Append(Encode(operation.Value.GetRawText())).Append("</pre></details></article>");
         }
+        result.Append("<section id=\"schemas\"><h2>模型索引</h2><label for=\"schema-search\">搜索模型和属性</label><input id=\"schema-search\" type=\"search\"><p id=\"schema-count\" role=\"status\"></p>");
+        foreach (var schema in Schemas(root))
+        {
+            result.Append("<details data-schema id=\"").Append(SchemaId(schema.Name)).Append("\"><summary>").Append(Encode(schema.Name)).Append("</summary>");
+            var resolved = Resolve(root, schema.Value);
+            var propertyBudget = int.MaxValue;
+            AppendProperties(result, root, resolved, false, ref propertyBudget);
+            AppendComposition(result, root, resolved, false);
+            result.Append("<pre>").Append(Encode(schema.Value.GetRawText())).Append("</pre></details>");
+        }
+        result.Append("</section>");
         result.Append("<section id=\"complete-document\"><h2>完整文档与模型定义</h2><p>引用的 Schema、安全方案及全局配置见下方原始文档。</p><details><summary>展开完整 OpenAPI 文档</summary><pre>")
-            .Append(Encode(json)).Append("</pre></details></section><footer>由 Bing.Extensions.Swashbuckle 生成</footer></main></body></html>");
+            .Append(Encode(json)).Append("</pre></details></section><footer>由 Bing.Extensions.Swashbuckle 生成</footer></main>")
+            .Append("<script>function filter(input,selector,status,suffix){var query=input.value.toLocaleLowerCase(),count=0;document.querySelectorAll(selector).forEach(function(item){item.hidden=item.textContent.toLocaleLowerCase().indexOf(query)<0;if(!item.hidden)count++;});document.getElementById(status).textContent=count+suffix;}[['search','article','search-count',' 个接口'],['schema-search','[data-schema]','schema-count',' 个模型']].forEach(function(settings){var input=document.getElementById(settings[0]);function run(){filter(input,settings[1],settings[2],settings[3]);}input.addEventListener('input',run);run();});document.addEventListener('click',function(event){var link=event.target.closest('a[href^=\"#schema-\"]');if(!link)return;var item=document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1)));if(item){var input=document.getElementById('schema-search');input.value='';input.dispatchEvent(new Event('input'));item.hidden=false;item.open=true;}});</script></body></html>");
         return result.ToString();
     }
 
@@ -60,11 +79,314 @@ internal static class SwaggerOfflineRenderer
             result.Append("## ").AppendLine(Escape(operation.Title)).AppendLine()
                 .AppendLine(Escape(Text(operation.Value, "summary"))).AppendLine()
                 .AppendLine(Escape(Text(operation.Value, "description"))).AppendLine();
-            if (operation.Path.TryGetProperty("parameters", out var parameters))
-                result.AppendLine("路径共享参数：").AppendLine().AppendLine(Fence(parameters.GetRawText()));
+            result.AppendLine("### 参数").AppendLine().AppendLine("| 名称 | 位置 | 必填 | 类型 / 模型 | 说明 |").AppendLine("| --- | --- | --- | --- | --- |");
+            foreach (var parameter in Parameters(root, operation.Path, operation.Value))
+            {
+                result.Append("| ").Append(Cell(Label(parameter, "name"))).Append(" | ").Append(Cell(Text(parameter, "in")))
+                    .Append(" | ").Append(Required(parameter)).Append(" | ");
+                AppendSchemaType(result, root, parameter, true);
+                result.Append(" | ").Append(Cell(Text(parameter, "description"))).AppendLine(" |");
+            }
+            if (operation.Value.TryGetProperty("requestBody", out var requestBody))
+            {
+                var body = Resolve(root, requestBody);
+                result.AppendLine().AppendLine("### 请求体").AppendLine().AppendLine(Escape(Label(body, "description")))
+                    .Append("必填：").AppendLine(Required(body));
+                AppendMarkdownContent(result, root, body);
+                result.AppendLine();
+            }
+            result.AppendLine().AppendLine("### 响应").AppendLine().AppendLine("| 状态 | 说明 | 媒体类型 / 模型 |").AppendLine("| --- | --- | --- |");
+            foreach (var response in Responses(operation.Value))
+            {
+                var value = Resolve(root, response.Value);
+                result.Append("| ").Append(Cell(response.Name)).Append(" | ").Append(Cell(Label(value, "description"))).Append(" | ");
+                AppendMarkdownContent(result, root, value);
+                result.AppendLine(" |");
+            }
+            result.AppendLine();
             result.AppendLine(Fence(operation.Value.GetRawText())).AppendLine();
         }
+        result.AppendLine("## 模型索引").AppendLine();
+        foreach (var schema in Schemas(root))
+        {
+            result.Append("<a id=\"").Append(SchemaId(schema.Name)).AppendLine("\"></a>")
+                .Append("### ").AppendLine(Escape(schema.Name)).AppendLine();
+            var resolved = Resolve(root, schema.Value);
+            var propertyBudget = int.MaxValue;
+            AppendProperties(result, root, resolved, true, ref propertyBudget);
+            AppendComposition(result, root, resolved, true);
+            result.AppendLine(Fence(schema.Value.GetRawText())).AppendLine();
+        }
         return result.AppendLine("## 完整文档与模型定义").AppendLine().AppendLine(Fence(json)).ToString();
+    }
+
+    private static void AppendHtmlTables(StringBuilder result, JsonElement root, JsonElement path, JsonElement operation)
+    {
+        result.Append("<h3>参数</h3><table><thead><tr><th>名称</th><th>位置</th><th>必填</th><th>类型 / 模型</th><th>说明</th></tr></thead><tbody>");
+        foreach (var parameter in Parameters(root, path, operation))
+        {
+            result.Append("<tr><td>").Append(Encode(Label(parameter, "name"))).Append("</td><td>").Append(Encode(Text(parameter, "in")))
+                .Append("</td><td>").Append(Required(parameter)).Append("</td><td>");
+            AppendSchemaLink(result, root, parameter);
+            result.Append("</td><td>").Append(Encode(Text(parameter, "description"))).Append("</td></tr>");
+        }
+        result.Append("</tbody></table>");
+        if (operation.TryGetProperty("requestBody", out var body))
+        {
+            body = Resolve(root, body);
+            result.Append("<h3>请求体</h3><p>").Append(Encode(Label(body, "description"))).Append(" · 必填：").Append(Required(body)).Append("</p>");
+            AppendContent(result, root, body);
+        }
+        result.Append("<h3>响应</h3><table><thead><tr><th>状态</th><th>说明</th><th>媒体类型 / 模型 / 示例</th></tr></thead><tbody>");
+        foreach (var response in Responses(operation))
+        {
+            var value = Resolve(root, response.Value);
+            result.Append("<tr><td>").Append(Encode(response.Name)).Append("</td><td>").Append(Encode(Label(value, "description"))).Append("</td><td>");
+            AppendContent(result, root, value);
+            result.Append("</td></tr>");
+        }
+        result.Append("</tbody></table>");
+    }
+
+    private static void AppendContent(StringBuilder result, JsonElement root, JsonElement value)
+    {
+        if (value.TryGetProperty("content", out var content))
+            foreach (var media in content.EnumerateObject())
+            {
+                result.Append("<p>").Append(Encode(media.Name)).Append(" · ");
+                AppendSchemaLink(result, root, media.Value);
+                result.Append("</p>");
+                foreach (var exampleName in new[] { "example", "examples" })
+                    if (media.Value.TryGetProperty(exampleName, out var examples))
+                        result.Append("<details><summary>示例</summary><pre>").Append(Encode(examples.GetRawText())).Append("</pre></details>");
+            }
+        else AppendSchemaLink(result, root, value);
+    }
+
+    private static void AppendSchemaLink(StringBuilder result, JsonElement root, JsonElement value)
+    {
+        AppendSchemaType(result, root, value, false);
+    }
+
+    private static void AppendMarkdownContent(StringBuilder result, JsonElement root, JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Object)
+        {
+            AppendSchemaType(result, root, value, true);
+            return;
+        }
+        var separator = "";
+        foreach (var media in content.EnumerateObject())
+        {
+            result.Append(separator).Append(Cell(media.Name)).Append(" / ");
+            AppendSchemaType(result, root, media.Value, true);
+            separator = ", ";
+        }
+    }
+
+    private static void AppendSchemaType(StringBuilder result, JsonElement root, JsonElement value, bool markdown)
+    {
+        var remaining = MaxSchemaTypeNodes;
+        AppendSchemaType(result, root, value, markdown, 0, ref remaining);
+    }
+
+    // 类型只沿 inline 结构有限展开；引用只生成本地链接，不递归展开其模型。
+    private static void AppendSchemaType(StringBuilder result, JsonElement root, JsonElement value, bool markdown, int depth, ref int remaining)
+    {
+        if (remaining-- <= 0 || depth > MaxSchemaTypeDepth) { result.Append("…"); return; }
+        var schema = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("schema", out var inner) ? inner : value;
+        if (schema.ValueKind != JsonValueKind.Object)
+        {
+            AppendData(result, schema.GetRawText(), markdown);
+            return;
+        }
+        var reference = Text(schema, "$ref");
+        if (reference.Length > 0)
+        {
+            var segments = PointerSegments(reference);
+            var modelName = segments.Length == 3 && segments[0] == "components" && segments[1] == "schemas" ? segments[2]
+                : segments.Length == 2 && segments[0] == "definitions" ? segments[1] : null;
+            if (modelName != null && TryPointer(root, reference, out _) && Schemas(root).Any(item => item.Name == modelName)
+                && Text(Resolve(root, schema), "$ref").Length == 0)
+            {
+                // 浏览器需要再解码一次，才能命中包含百分号的原始模型 id。
+                var target = Uri.EscapeDataString(SchemaId(modelName));
+                if (markdown) result.Append('[').Append(Cell(modelName)).Append("](#").Append(target).Append(')');
+                else result.Append("<a href=\"#").Append(target).Append("\">").Append(Encode(modelName)).Append("</a>");
+            }
+            else AppendData(result, reference, markdown);
+            return;
+        }
+        var type = Text(schema, "type");
+        var wrote = type.Length > 0;
+        if (type == "array" && schema.TryGetProperty("items", out var items))
+        {
+            result.Append("array / ");
+            AppendSchemaType(result, root, items, markdown, depth + 1, ref remaining);
+        }
+        else if (wrote)
+        {
+            AppendData(result, type, markdown);
+            var format = Text(schema, "format");
+            if (format.Length > 0) { result.Append(" / "); AppendData(result, format, markdown); }
+        }
+        foreach (var keyword in CompositionKeywords)
+        {
+            if (!schema.TryGetProperty(keyword, out var branches) || branches.ValueKind != JsonValueKind.Array) continue;
+            if (wrote) result.Append(" · ");
+            result.Append(keyword).Append(" (");
+            var separator = "";
+            foreach (var branch in branches.EnumerateArray())
+            {
+                result.Append(separator);
+                if (remaining <= 0 || depth >= MaxSchemaTypeDepth) { result.Append("…"); break; }
+                AppendSchemaType(result, root, branch, markdown, depth + 1, ref remaining);
+                separator = ", ";
+            }
+            result.Append(')');
+            wrote = true;
+        }
+        if (!wrote) result.Append(schema.TryGetProperty("properties", out _) ? "object" : "{}");
+    }
+
+    private static void AppendData(StringBuilder result, string value, bool markdown) => result.Append(markdown ? Cell(value) : Encode(value));
+
+    private static void AppendComposition(StringBuilder result, JsonElement root, JsonElement schema, bool markdown)
+    {
+        if (schema.ValueKind != JsonValueKind.Object) return;
+        var branchCount = 0;
+        var propertyBudget = MaxCompositionProperties;
+        var explained = false;
+        foreach (var keyword in CompositionKeywords)
+        {
+            if (!schema.TryGetProperty(keyword, out var branches) || branches.ValueKind != JsonValueKind.Array) continue;
+            var index = 0;
+            foreach (var branch in branches.EnumerateArray())
+            {
+                if (!explained)
+                {
+                    const string note = "组合分支按原始定义展示，必填只反映所在分支，不推断组合后的约束。";
+                    if (markdown) result.AppendLine(note).AppendLine(); else result.Append("<p class=\"note\">").Append(note).Append("</p>");
+                    explained = true;
+                }
+                if (branchCount++ == MaxCompositionBranches)
+                {
+                    if (markdown) result.AppendLine("组合分支超过展示上限，完整定义见原始文档。").AppendLine();
+                    else result.Append("<p>组合分支超过展示上限，完整定义见原始文档。</p>");
+                    return;
+                }
+                index++;
+                if (markdown) result.Append("**").Append(keyword).Append(" · 分支 ").Append(index).Append("：** ");
+                else result.Append("<p><strong>").Append(keyword).Append(" · 分支 ").Append(index).Append("：</strong> ");
+                AppendSchemaType(result, root, branch, markdown);
+                if (markdown) result.AppendLine().AppendLine(); else result.Append("</p>");
+                AppendProperties(result, root, Resolve(root, branch), markdown, ref propertyBudget);
+            }
+        }
+    }
+
+    private static void AppendProperties(StringBuilder result, JsonElement root, JsonElement schema, bool markdown, ref int remaining)
+    {
+        if (schema.ValueKind != JsonValueKind.Object || !schema.TryGetProperty("properties", out var properties) || properties.ValueKind != JsonValueKind.Object) return;
+        var required = schema.TryGetProperty("required", out var names) && names.ValueKind == JsonValueKind.Array
+            ? new HashSet<string>(names.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()), StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+        if (markdown) result.AppendLine("| 属性 | 必填 | 类型 / 模型 | 说明 |").AppendLine("| --- | --- | --- | --- |");
+        else result.Append("<table><thead><tr><th>属性</th><th>必填</th><th>类型 / 模型</th><th>说明</th></tr></thead><tbody>");
+        var truncated = false;
+        foreach (var property in properties.EnumerateObject())
+        {
+            if (property.Value.ValueKind != JsonValueKind.Object) continue;
+            if (remaining <= 0) { truncated = true; break; }
+            remaining--;
+            if (markdown)
+            {
+                result.Append("| ").Append(Cell(property.Name)).Append(" | ").Append(required.Contains(property.Name) ? "是" : "否").Append(" | ");
+                AppendSchemaType(result, root, property.Value, true);
+                result.Append(" | ").Append(Cell(Text(property.Value, "description"))).AppendLine(" |");
+            }
+            else
+            {
+                result.Append("<tr><td>").Append(Encode(property.Name)).Append("</td><td>").Append(required.Contains(property.Name) ? "是" : "否").Append("</td><td>");
+                AppendSchemaLink(result, root, property.Value);
+                result.Append("</td><td>").Append(Encode(Text(property.Value, "description"))).Append("</td></tr>");
+            }
+        }
+        if (markdown)
+        {
+            result.AppendLine();
+            if (truncated) result.AppendLine("组合属性超过展示上限，完整定义见原始文档。").AppendLine();
+        }
+        else
+        {
+            result.Append("</tbody></table>");
+            if (truncated) result.Append("<p>组合属性超过展示上限，完整定义见原始文档。</p>");
+        }
+    }
+
+    // 离线引用只读取当前 JSON。失败保留原始引用，不能伪造空对象或发起网络请求。
+    private static JsonElement Resolve(JsonElement root, JsonElement value)
+    {
+        var original = value;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var hop = 0; hop < 64; hop++)
+        {
+            var reference = Text(value, "$ref");
+            if (reference.Length == 0) return value;
+            if (!seen.Add(reference) || !TryPointer(root, reference, out value) || value.ValueKind != JsonValueKind.Object) return original;
+        }
+        return original;
+    }
+
+    private static bool TryPointer(JsonElement root, string reference, out JsonElement value)
+    {
+        value = root;
+        if (!reference.StartsWith("#/", StringComparison.Ordinal)) return false;
+        foreach (var name in PointerSegments(reference))
+        {
+            if (value.ValueKind == JsonValueKind.Object)
+            {
+                if (!value.TryGetProperty(name, out value)) return false;
+            }
+            else if (value.ValueKind == JsonValueKind.Array && (name.Length == 1 || !name.StartsWith("0", StringComparison.Ordinal))
+                     && name.All(character => character >= '0' && character <= '9')
+                     && int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index < value.GetArrayLength())
+                value = value[index];
+            else return false;
+        }
+        return true;
+    }
+
+    // URI 片段先解码再划分 JSON Pointer 层级，避免把编码的分隔符误判为模型名称。
+    private static string[] PointerSegments(string reference) => reference.StartsWith("#/", StringComparison.Ordinal)
+        ? Uri.UnescapeDataString(reference.Substring(2)).Split('/').Select(segment => segment.Replace("~1", "/").Replace("~0", "~")).ToArray()
+        : Array.Empty<string>();
+
+    private static string Label(JsonElement value, string property) => Text(value, property) is string label && label.Length > 0 ? label : Text(value, "$ref");
+
+    private static string SchemaId(string name) => "schema-" + Uri.EscapeDataString(name);
+    private static string Required(JsonElement value) => value.TryGetProperty("required", out var required) && required.ValueKind == JsonValueKind.True ? "是" : "否";
+    private static string Cell(string text) => Escape(text.Replace("\r", " ").Replace("\n", " "));
+    private static IEnumerable<JsonElement> Parameters(JsonElement root, JsonElement path, JsonElement operation)
+    {
+        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var source in new[] { path, operation })
+            if (source.TryGetProperty("parameters", out var parameters))
+                foreach (var parameter in parameters.EnumerateArray())
+                {
+                    var value = Resolve(root, parameter);
+                    values[Text(value, "in") + ":" + Text(value, "name") + Text(value, "$ref")] = value;
+                }
+        return values.Values;
+    }
+    private static IEnumerable<JsonProperty> Responses(JsonElement operation) => operation.TryGetProperty("responses", out var responses)
+        ? responses.EnumerateObject().ToArray() : Array.Empty<JsonProperty>();
+    private static IEnumerable<JsonProperty> Schemas(JsonElement root)
+    {
+        if (root.TryGetProperty("components", out var components) && components.TryGetProperty("schemas", out var schemas))
+            return schemas.EnumerateObject().OrderBy(item => item.Name, StringComparer.Ordinal).ToArray();
+        if (root.TryGetProperty("definitions", out var definitions)) return definitions.EnumerateObject().ToArray();
+        return Array.Empty<JsonProperty>();
     }
 
     private static IEnumerable<(string Title, JsonElement Value, JsonElement Path)> Operations(JsonElement root)
@@ -76,7 +398,7 @@ internal static class SwaggerOfflineRenderer
     }
 
     private static string Text(JsonElement value, string property) =>
-        value.TryGetProperty(property, out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : "";
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(property, out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : "";
     private static string Encode(string text) => WebUtility.HtmlEncode(text);
     private static string Escape(string text)
     {
