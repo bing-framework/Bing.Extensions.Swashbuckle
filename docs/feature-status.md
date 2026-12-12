@@ -6,6 +6,8 @@
 
 勾选表示该项在注明的范围内已有实现和验证记录。各阶段报告中的 HEAD、未提交工作区、测试数字和待办均指报告日期的候选，不代表当前提交已重跑全部检查或已发布。`artifacts/`、`TestResults/` 是本地证据目录，未随 Git 分发。
 
+12 月 3 日的 [兼容、配置发布与 number SDK](continuation-status-2026-12-03.md) 的 Scalar net6、可信宿主动态配置、原 number 协议精确 SDK 及独立复核保持 4/4。[SDK 路径参数与浏览器扩展](sdk-extension-status-2026-12-04.md) 的 787 项证据保留历史身份。随后完成离线组合模型展示和 SDK 带点路径，见 [阶段记录](readable-composition-sdk-dot-status-2026-12-04.md)。
+
 ## 逐功能 TODO
 
 | 状态 | 编号 | 已完成范围 | 边界 / 对应材料 |
@@ -49,10 +51,15 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 - [x] **O07 / CLOSED（固定兼容矩阵）：CSP 接入。** 显式 Nonce / Hash、每响应随机 nonce、可信样式 hash、外部初始化、安全配置载体、宿主策略和 no-store；覆盖登录/退出、Swagger、OAuth 弹窗与 Scalar。独立复核发现的旧 MVC 资源别名授权遗漏已修复。正常流程及三类拦截负例在固定 Chromium 两模式通过；Scalar style 例外和额外 Edge 诊断见 [详细记录](csp-status-2026-12-02.md)。
 - [x] **O08 / CLOSED：可选包消费检查固化。** 正式 consumer 只引用本地 nupkg，隔离缓存/source mapping，比对包、缓存和实际加载 DLL；当前 net6 为 4 项检查（3 HTTP、2 程序集），net10 为 11 项（9 HTTP、3 程序集）。历史哈希篡改负例保留；CI 已接入，远端运行归 E01。
 - [x] **O09 / CLOSED：离线引用与模型检索。** HTML/Markdown 本地参数/请求体/响应引用解析；循环/缺失/外部引用保留文本；模型属性表、独立搜索和正确编码的模型链接，断网浏览器验证通过。
+- [x] **DOC-COMPOSITION-01 / CLOSED（只读展示）：组合模型可读性。** HTML/Markdown 展示 allOf/oneOf/anyOf 分支、本地模型链接及直接属性；必填只反映所在分支，设置展开上限并保留原始定义。断网 Chromium 与 Word/PDF 生成范围见 [本轮记录](readable-composition-sdk-dot-status-2026-12-04.md)。
 - [x] **O10 / CLOSED：独立异步准备与发布。** scoped 准备器、不可变字符串快照、应用独立访问器、嵌套/并发/取消/异步释放；普通缓存旁路，导出复用。发布存储有容量、版本顺序、失败保留旧值、过期与首次未就绪语义。见 [异步构建](async-document-building.md)。
 - [x] **D05 / CLOSED（固定阅读器）：PDF / Word。** 共享安全阅读树、固定离线 Chromium PDF、真实 OOXML DOCX；目录、表格、模型、示例、中文与大数保真。8 项 CLI 回归及 Word/PDF 52 页视觉检查通过；单文件原子替换。见 [打印导出](print-export.md)。
 - [x] **D03 / CLOSED（显式候选）：对象图缓存恢复。** 已知模型安全复制、循环/共享关系保留、未知节点回退 JSON，8 项正确性测试及四组测量。默认仍为 JSON；额外常驻模型与生产收益须宿主评估。见 [缓存说明](cache-restoration.md)。
 - [x] **D04 / CLOSED（独立新协议）：精确 SDK 字符串契约。** 明确 JSON Pointer 投影、精确元数据/示例、原输入保护、固定生成器，C#/TS 在 net6/net10 共 168 个真实 HTTP 场景通过。现有 number 协议不自动变更；真实业务采用仍需批准。见 [SDK 方案](sdk-numeric-strings.md)。
+- [x] **SDK-NUMBER-02 / CLOSED（原 number 协议）：精确客户端适配。** 显式 schema 映射、内部 string DTO、原始数值 token 双向转换；原服务 OpenAPI 和 HTTP number 不变。读写方向约束与可选 body 已交付，上阶段工具、编解码和真实 HTTP 544 项证据保留。最新支持范围和 C# 生成方法的 body 省略限制见 [接入说明](sdk-number-wire.md)。
+- [x] **SDK-PATH-03 / CLOSED：路径参数扩展。** 整段模板、声明覆盖规则、静态路径优先、歧义与非法值拒绝；工具、两语言 runtime 及 net6/net10 真实 HTTP 验证通过。原阶段记录见 [SDK 扩展记录](sdk-extension-status-2026-12-04.md)，最新值范围见下项。
+- [x] **SDK-DOT-05 / CLOSED：单段参数支持英文句点。** 投影器和 C#/TypeScript 路由器统一接受非空 `[A-Za-z0-9._~-]+`，拒绝整个值为 `.`/`..` 的可观察点段；重叠模板检查与静态路径优先同步验证。Unicode/编码路径仍不支持，值域扩大可能使原模板变为歧义；见 [本轮记录](readable-composition-sdk-dot-status-2026-12-04.md)。
+- [x] **SDK-BROWSER-04 / CLOSED（固定 Chromium）：浏览器精确 SDK。** 同一生成客户端与 adapter 编译 ES2022 模块，以原生 Fetch 调用 net6/net10；36+36 项实际 HTTP 检查、精度/取消/发送前拒绝/响应预算通过，页面异常和外部请求均为零。workflow 已接入，远程执行仍归 E01；见 [本轮记录](sdk-extension-status-2026-12-04.md)。
 - [x] **AGG-DISCOVERY-03 / CLOSED（可信宿主）：动态配置目录。** 完整配置原子替换、版本冲突、旧版本取消和缓存隔离；32 服务、16 在途上限；聚合全套 113 项及独立 nupkg HTTP 消费通过，见 [配置目录](aggregation-catalog.md)。
 - [x] **D02 / CLOSED（固定 JSON 合并）：显式命名空间与网关映射。** 重写标准引用、组件、安全要求、tags、operationId、links 和 discriminator；保留数值和业务示例，冲突/未知引用拒绝，全部成功后返回。见 [合并说明](aggregation-merge.md)。
 - [x] **D06 / CLOSED（宿主协议）：租户与权限隔离。** 可信解析器、独立异步源 scope、五维缓存键、条目/字节/并发预算、TTL/撤销/失败隔离；真实 Kestrel 双租户、不同 schema、降权与暖缓存授权回归。见 [租户说明](tenant-documents.md)。
@@ -84,6 +91,12 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 
 ## 历史候选验证证据
 
+离线导出测试在之前候选的 net6/net10 各通过 33 项，断网 Chromium、DOCX 阅读树和 PDF 文件生成也已验证。SDK 完整矩阵（`artifacts/sdk-dotted-path-20261204/final/verification.json`） 合计 905 项通过：工具 39、C# codec 两目标各 133、TypeScript codec 134、两目标 C# HTTP 各 91、TypeScript HTTP 各 92、Chromium HTTP 各 50。这些数字来自对应阶段的记录，本次未重跑该矩阵。PDF 当时只检查生成及文件封套，未声称检查文字或视觉呈现，详见 [阶段记录](readable-composition-sdk-dot-status-2026-12-04.md)。
+
+上一阶段 独立审查（`artifacts/sdk-extension-20261204/review.md`） 和 候选清单（`artifacts/sdk-extension-20261204/candidate-manifest.json`） 只对应当时源码；其后的离线渲染器和 SDK 路由器变更见上方阶段记录。
+
+前一候选证据位于 `artifacts/continuation-20261203`，逐项范围见 [续建记录](continuation-status-2026-12-03.md)。Scalar 单元 27+27、两目标实际浏览器与 nonce/hash 四组 CSP、聚合 113 项、隔离包消费者 4+11 项按当时未变源码范围复用；number SDK 原 544 项由后续矩阵替代。前一候选独立复核（`artifacts/continuation-20261203/independent-review.md`） 与 候选清单（`artifacts/continuation-20261203/candidate-manifest.json`） 保留历史身份。
+
 上轮源码与证据身份保留于 历史 candidate-manifest.json（`artifacts/followup-20261203/candidate-manifest.json`），核心/FV/缓存/打印/字符串 SDK 按未变相关范围复用，详见 `reused-scopes.json`。后续 Scalar/CSP 验证另有浏览器记录；原 O07 的 历史清单（`artifacts/csp-20261202/candidate-manifest.json`） 只保留当时结论。
 
 ### 上一阶段证据（R06/R07/V01/O08/O09）
@@ -108,6 +121,7 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 ## 当前闭环状态
 
 - 上轮 O10、D05、D03、D04、D02、D06 的 8/8 记录保持历史完成，见 [上轮记录](followup-status-2026-12-03.md)。
+- 前一阶段 UI-COMPAT-01、AGG-DISCOVERY-03、SDK-NUMBER-02、REVIEW-02 保持 4/4；CT01、NS01–NS06 不重新打开。
 - TEST_STATUS：PASS_SCOPED；本地结果不代替远程 CI 或部署验收。PERFORMANCE_EVIDENCE 沿用已验证范围，不批准生产阈值。
 - EXTERNAL_GATE_STATUS：A01、D04-ADOPT、E01、E03、D03-PROD 共 0/5；RELEASE_STATUS：BLOCKED_EXTERNAL_AND_APPROVAL。
 - 剩余兼容选择与产品边界按上述 DEFERRED / ACCEPTED_LIMITATION 分类，不自动扩大修复循环。
