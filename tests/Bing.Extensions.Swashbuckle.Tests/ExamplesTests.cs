@@ -20,6 +20,53 @@ namespace Bing.Extensions.Swashbuckle.Tests;
 public sealed class ExamplesTests
 {
     [Theory]
+    [InlineData("")]
+    [InlineData("/")]
+    public void Root_operation_receives_default_request_and_response_examples(string relativePath)
+    {
+        using var services = CreateServices(options => options.AddDefaultProvider<OrderDto, DefaultOrderExamples>());
+        var document = new OpenApiDocument { Paths = new OpenApiPaths { ["/"] = CreatePathItem() } };
+        Apply(CreateFilter(services), document, CreateApiDescription(relativePath, "POST", typeof(OrderDto), typeof(OrderDto)));
+        var operation = document.Paths["/"].Operations[OperationType.Post];
+        Assert.Contains("default", operation.RequestBody.Content["application/json"].Examples.Keys);
+        Assert.Contains("default", operation.Responses["200"].Content["text/json; charset=utf-8"].Examples.Keys);
+    }
+
+    [Theory]
+    [InlineData("order", true)]
+    [InlineData(null, false)]
+    public void Multi_model_provider_uses_explicit_request_parameter_and_response_type(string parameterName, bool succeeds)
+    {
+        using var services = CreateServices(options => options
+            .AddProvider<OrderDto, MultiModelExamples>().AddProvider<string, MultiModelExamples>());
+        var document = CreateDocument(includeXml: false);
+        var description = CreateApiDescription("api/orders", "POST", typeof(OrderDto), typeof(string));
+        description.ActionDescriptor.EndpointMetadata = new List<object>
+        {
+            new SwaggerRequestExampleAttribute(typeof(MultiModelExamples)) { ParameterName = parameterName },
+            new SwaggerResponseExampleAttribute(200, typeof(MultiModelExamples))
+        };
+        if (!succeeds)
+        {
+            Assert.Contains("multiple model types", Assert.Throws<InvalidOperationException>(() =>
+                Apply(CreateFilter(services), document, description)).Message);
+            return;
+        }
+        Apply(CreateFilter(services), document, description);
+        var operation = document.Paths["/api/orders"].Operations[OperationType.Post];
+        Assert.Contains("order", operation.RequestBody.Content["application/json"].Examples.Keys);
+        Assert.Contains("text", operation.Responses["200"].Content["text/json; charset=utf-8"].Examples.Keys);
+    }
+
+    public sealed class MultiModelExamples : ISwaggerExamplesProvider<OrderDto>, ISwaggerExamplesProvider<string>
+    {
+        IEnumerable<SwaggerExample<OrderDto>> ISwaggerExamplesProvider<OrderDto>.GetExamples()
+            => new[] { new SwaggerExample<OrderDto>("order", new OrderDto { Value = "selected" }) };
+        IEnumerable<SwaggerExample<string>> ISwaggerExamplesProvider<string>.GetExamples()
+            => new[] { new SwaggerExample<string>("text", "selected") };
+    }
+
+    [Theory]
     [InlineData("api/orders/{id:int}", "/api/orders/{id}")]
     [InlineData("api/orders/{id?}", "/api/orders/{id}")]
     [InlineData("api/orders/{id:min(1):max(99)}", "/api/orders/{id}")]

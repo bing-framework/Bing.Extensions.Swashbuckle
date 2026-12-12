@@ -97,7 +97,12 @@ public sealed class SwaggerExamplesDocumentFilter : IDocumentFilter
             foreach (var registration in priorityGroup)
             {
                 var attribute = registration.Attribute;
-                var providerModelType = registry.GetProviderModelType(attribute.ProviderType, target: requestTarget);
+                // 显式参数先提供模型上下文，允许同一 Provider 为多个模型供给示例。
+                var namedParameter = string.IsNullOrWhiteSpace(attribute.ParameterName) ? null
+                    : requestParameters.SingleOrDefault(candidate => string.Equals(candidate.Name, attribute.ParameterName, StringComparison.Ordinal));
+                if (!string.IsNullOrWhiteSpace(attribute.ParameterName) && namedParameter == null)
+                    throw new InvalidOperationException($"Swagger request example parameter '{attribute.ParameterName}' was not found on '{item.DisplayPath}'.");
+                var providerModelType = registry.GetProviderModelType(attribute.ProviderType, namedParameter?.Type, requestTarget);
                 var matchingParameters = requestParameters.Where(parameter =>
                     string.IsNullOrWhiteSpace(attribute.ParameterName)
                         ? (Nullable.GetUnderlyingType(parameter.Type) ?? parameter.Type) == providerModelType
@@ -402,7 +407,21 @@ public sealed class SwaggerExamplesDocumentFilter : IDocumentFilter
         {
             var sourceId = parameter.Source?.Id;
             if (sourceId == BindingSource.Body.Id || sourceId == BindingSource.Form.Id || sourceId == "FormFile")
+            {
                 yield return new RequestParameter(parameter.Name, parameter.Type ?? parameter.ModelMetadata?.ModelType);
+#if NETCOREAPP3_1_OR_GREATER
+                // .NET 6 Minimal ApiExplorer 使用类型名表示 body；仅在处理器参数唯一时补回真实参数名。
+                if (sourceId == BindingSource.Body.Id && description.ActionDescriptor is not ControllerActionDescriptor)
+                {
+                    var bodyType = parameter.Type ?? parameter.ModelMetadata?.ModelType;
+                    var method = description.ActionDescriptor?.EndpointMetadata?.OfType<MethodInfo>().LastOrDefault();
+                    var candidates = method?.GetParameters().Where(candidate => candidate.ParameterType == bodyType
+                        && candidate.GetCustomAttribute<FromServicesAttribute>() == null).ToArray();
+                    if (candidates?.Length == 1 && candidates[0].Name != parameter.Name)
+                        yield return new RequestParameter(candidates[0].Name, bodyType);
+                }
+#endif
+            }
         }
 
         if (description.ActionDescriptor is ControllerActionDescriptor controller)
@@ -463,7 +482,7 @@ public sealed class SwaggerExamplesDocumentFilter : IDocumentFilter
                 !System.Enum.TryParse(description.HttpMethod, true, out OperationType operationType))
                 continue;
 
-            if (string.IsNullOrWhiteSpace(description.RelativePath))
+            if (description.RelativePath == null || (description.RelativePath.Length > 0 && string.IsNullOrWhiteSpace(description.RelativePath)))
                 continue;
             var routeTemplate = TemplateParser.Parse(description.RelativePath);
             var rawPath = string.Join("/", routeTemplate.Segments.Select(segment =>
