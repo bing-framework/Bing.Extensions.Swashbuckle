@@ -1,0 +1,255 @@
+name: FluentValidation adapter
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sample-browser-sdk:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Build MVC and Minimal API samples
+        run: dotnet build samples/Bing.Samples.FluentValidation -c Release
+      - name: Restore browser tooling
+        working-directory: tests/browser
+        run: |
+          npm ci
+          npx playwright install chromium
+      - name: Browser validation with FV11 on net6
+        run: node tests/browser/fluentvalidation.cjs net6.0
+      - name: Browser validation with FV12 on net10
+        run: node tests/browser/fluentvalidation.cjs net10.0
+      - name: Export and verify SDK generation
+        shell: pwsh
+        run: |
+          dotnet samples/Bing.Samples.FluentValidation/bin/Release/net10.0/Bing.Samples.FluentValidation.dll --export-openapi "$pwd/artifacts/fluentvalidation/openapi"
+          if ($LASTEXITCODE -ne 0) { throw 'Offline export failed.' }
+          ./eng/verify-fluentvalidation-sdk.ps1
+      - name: Restore pinned Scalar assets
+        working-directory: eng/scalar
+        run: |
+          npm ci --ignore-scripts
+          npm audit --omit=dev --audit-level=high
+      - name: Verify Scalar, registered callbacks and offline search
+        run: node tests/browser/followup.cjs
+      - name: Verify Scalar net6 browser requests
+        env:
+          TEST_FRAMEWORK: net6.0
+          FOLLOWUP_OUTPUT: artifacts/fluentvalidation/followup-browser-net6
+        run: node tests/browser/followup.cjs
+      - name: Verify CSP nonce browser flows
+        env:
+          CSP_MODE: nonce
+          CSP_OUTPUT: artifacts/csp/browser-nonce
+        run: node tests/browser/csp.cjs
+      - name: Verify CSP hash browser flows
+        env:
+          CSP_MODE: hash
+          CSP_OUTPUT: artifacts/csp/browser-hash
+        run: node tests/browser/csp.cjs
+      - name: Verify net6 CSP nonce browser flows
+        env:
+          TEST_FRAMEWORK: net6.0
+          CSP_MODE: nonce
+          CSP_OUTPUT: artifacts/csp/net6-browser-nonce
+        run: node tests/browser/csp.cjs
+      - name: Verify net6 CSP hash browser flows
+        env:
+          TEST_FRAMEWORK: net6.0
+          CSP_MODE: hash
+          CSP_OUTPUT: artifacts/csp/net6-browser-hash
+        run: node tests/browser/csp.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fluentvalidation-browser-export-sdk
+          path: |
+            artifacts/fluentvalidation/browser
+            artifacts/fluentvalidation/openapi
+            artifacts/fluentvalidation/sdk*/manifest.json
+            artifacts/fluentvalidation/sdk-fixture/tool-limitations.txt
+            artifacts/fluentvalidation/sdk-http
+            artifacts/fluentvalidation/followup-browser
+            artifacts/fluentvalidation/followup-browser-net6
+            artifacts/csp
+
+  adapter-build-pack:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Build five target frameworks
+        run: dotnet build src/Bing.Extensions.Swashbuckle.FluentValidation/Bing.Extensions.Swashbuckle.FluentValidation.csproj -c Release
+      - name: Pack core and optional adapter
+        run: |
+          dotnet pack src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -c Release --no-build -o artifacts/fluentvalidation/packages
+          if ($LASTEXITCODE -ne 0) { throw 'Core pack failed.' }
+          dotnet pack src/Bing.Extensions.Swashbuckle.FluentValidation/Bing.Extensions.Swashbuckle.FluentValidation.csproj -c Release --no-build -o artifacts/fluentvalidation/packages
+          if ($LASTEXITCODE -ne 0) { throw 'Adapter pack failed.' }
+      - name: Verify adapter package contents and dependencies
+        shell: pwsh
+        run: |
+          $adapter = Get-ChildItem artifacts/fluentvalidation/packages/Bing.Extensions.Swashbuckle.FluentValidation.*.nupkg | Select-Object -First 1
+          $core = Get-ChildItem artifacts/fluentvalidation/packages/Bing.Extensions.Swashbuckle.*.nupkg | Where-Object { $_.Name -notlike 'Bing.Extensions.Swashbuckle.FluentValidation.*' } | Select-Object -First 1
+          python eng/verify-fluentvalidation-package.py $adapter.FullName $core.FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fluentvalidation-packages
+          path: artifacts/fluentvalidation/packages/*.nupkg
+
+  adapter-tests:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net6.0
+            fv: '11.12.0'
+            project: tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests.csproj
+          - framework: net10.0
+            fv: '11.12.0'
+            project: tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests.csproj
+          - framework: net10.0
+            fv: '12.2.0'
+            project: tests/Bing.Extensions.Swashbuckle.FluentValidation12.Tests/Bing.Extensions.Swashbuckle.FluentValidation12.Tests.csproj
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - name: Run adapter tests (${{ matrix.framework }}, FV ${{ matrix.fv }})
+        run: dotnet test ${{ matrix.project }} -c Release -f ${{ matrix.framework }} --logger trx --results-directory artifacts/fluentvalidation/tests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fluentvalidation-tests-${{ matrix.framework }}-fv-${{ matrix.fv }}
+          path: artifacts/fluentvalidation/tests
+
+  adapter-audit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Restore adapter and sample with full NuGet audit
+        run: |
+          dotnet restore src/Bing.Extensions.Swashbuckle.FluentValidation/Bing.Extensions.Swashbuckle.FluentValidation.csproj -p:NuGetAuditMode=all
+          dotnet restore samples/Bing.Samples.FluentValidation/Bing.Samples.FluentValidation.csproj -p:NuGetAuditMode=all
+      - name: Check adapter dependencies
+        run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle.FluentValidation/Bing.Extensions.Swashbuckle.FluentValidation.csproj artifacts/fluentvalidation/audit-adapter.json
+      - name: Check sample dependencies
+        run: python eng/verify-audit.py samples/Bing.Samples.FluentValidation/Bing.Samples.FluentValidation.csproj artifacts/fluentvalidation/audit-sample.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fluentvalidation-audit
+          path: artifacts/fluentvalidation/audit-*.json
+
+  consumer-modern-runtime:
+    needs: adapter-build-pack
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net6.0
+            fv: '11.12.0'
+          - framework: net10.0
+            fv: '11.12.0'
+          - framework: net10.0
+            fv: '12.2.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: fluentvalidation-packages
+          path: artifacts/fluentvalidation/packages
+      - name: Build and run modern package consumer
+        shell: pwsh
+        run: ./eng/verify-fluentvalidation-consumer.ps1 -Framework ${{ matrix.framework }} -FluentValidationVersion ${{ matrix.fv }}
+      - name: Report modern runtime result
+        if: always()
+        shell: pwsh
+        run: |
+          "Modern consumer: ${{ matrix.framework }} / FV ${{ matrix.fv }} / ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+
+  consumer-netstandard:
+    needs: adapter-build-pack
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: fluentvalidation-packages
+          path: artifacts/fluentvalidation/packages
+      - name: Build netstandard package consumer
+        shell: pwsh
+        run: ./eng/verify-fluentvalidation-consumer.ps1 -Framework netstandard2.0 -FluentValidationVersion 11.12.0
+      - name: Report netstandard contract result
+        if: always()
+        shell: pwsh
+        run: |
+          "netstandard2.0 package consumer / FV 11.12.0 / ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+
+  consumer-legacy-runtime:
+    needs: adapter-build-pack
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: netcoreapp3.1
+            sdk: '3.1.x'
+          - framework: net5.0
+            sdk: '5.0.x'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            ${{ matrix.sdk }}
+            10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: fluentvalidation-packages
+          path: artifacts/fluentvalidation/packages
+      - name: Build and run legacy runtime package consumer
+        shell: pwsh
+        run: ./eng/verify-fluentvalidation-consumer.ps1 -Framework ${{ matrix.framework }} -FluentValidationVersion 11.12.0
+      - name: Report legacy runtime result
+        if: always()
+        shell: pwsh
+        run: |
+          "Legacy runtime: ${{ matrix.framework }} / SDK ${{ matrix.sdk }} / ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
