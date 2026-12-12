@@ -1,3 +1,9 @@
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Bing.Swashbuckle;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -20,7 +26,7 @@ public class ConfigurationTests
         var legacy = new SwaggerUIOptions();
         legacy.UseTokenStorage("Bearer");
         Assert.False((bool)legacy.ConfigObject.AdditionalItems["token_storage_share_documents"]);
-        Assert.Equal(new[] { "Bearer" }, (string[])legacy.ConfigObject.AdditionalItems["token_storage_security_definitions"]);
+        Assert.Equal(new[] { "Bearer" }, JsonSerializer.Deserialize<string[]>(Assert.IsType<string>(legacy.ConfigObject.AdditionalItems["token_storage_security_definitions"])));
         var multiple = new SwaggerUIOptions();
         multiple.UseTokenStorage(options =>
         {
@@ -28,9 +34,98 @@ public class ConfigurationTests
             options.CacheType = WebCacheType.Local;
         });
         Assert.False((bool)multiple.ConfigObject.AdditionalItems["token_storage_share_documents"]);
+        Assert.Equal(new[] { "Bearer", "QueryKey" }, JsonSerializer.Deserialize<string[]>(Assert.IsType<string>(multiple.ConfigObject.AdditionalItems["token_storage_security_definitions"])));
         Assert.Equal("Local", multiple.ConfigObject.AdditionalItems["token_storage_cache_type"]);
         Assert.False(multiple.ConfigObject.PersistAuthorization);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Token_storage_configuration_is_serialized_by_the_real_UI(bool multipleSchemes)
+    {
+        const string serializationProbe = "double \"quote\", backslash \\, apostrophe ' and </script>";
+        await using var app = TestApplication.Start(configureOptions: options =>
+        {
+            options.EnableCustomIndex = true;
+            options.UseSwaggerUIAction = ui =>
+            {
+                if (multipleSchemes)
+                {
+                    ui.UseTokenStorage(storage =>
+                    {
+                        storage.SecurityDefinitions.Add("Bearer");
+                        storage.SecurityDefinitions.Add("QueryKey");
+                    });
+                }
+                else
+                {
+                    ui.UseTokenStorage("Bearer");
+                }
+
+                ui.ConfigObject.AdditionalItems["serialization_probe"] = serializationProbe;
+                ui.OAuthConfigObject.ClientId = serializationProbe;
+                ui.Interceptors.RequestInterceptorFunction =
+                    "function (request) { request.headers['x-probe'] = " + JsonSerializer.Serialize(serializationProbe) + "; return request; }";
+            };
+        });
+
+        var challenge = await GetChallenge(app.Client);
+        using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/swagger/login.html")
+        {
+            Content = new FormUrlEncodedContent(new[]
+            {
+                new System.Collections.Generic.KeyValuePair<string, string>("__RequestVerificationToken", challenge.Token),
+                new System.Collections.Generic.KeyValuePair<string, string>("userName", TestApplication.UserName),
+                new System.Collections.Generic.KeyValuePair<string, string>("password", TestApplication.Password)
+            })
+        };
+        loginRequest.Headers.Add("Cookie", challenge.Cookie);
+        using var loginResponse = await app.Client.SendAsync(loginRequest);
+        Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
+        var authCookie = loginResponse.Headers.GetValues("Set-Cookie")
+            .First(value => value.StartsWith("SWAGGER_AUTH_COOKIE="))
+            .Split(';')[0];
+
+        using var uiRequest = new HttpRequestMessage(HttpMethod.Get, "/swagger/index.html");
+        uiRequest.Headers.Add("Cookie", challenge.Cookie + "; " + authCookie);
+        using var uiResponse = await app.Client.SendAsync(uiRequest);
+        Assert.Equal(HttpStatusCode.OK, uiResponse.StatusCode);
+        var html = await uiResponse.Content.ReadAsStringAsync();
+        var config = Regex.Match(html, @"var configObject = (?<json>\{.*\});");
+        Assert.True(config.Success, "The rendered UI must contain its serialized configuration.");
+        Assert.False(config.Groups["json"].Value.Contains("</script>", System.StringComparison.OrdinalIgnoreCase));
+        using var document = JsonDocument.Parse(config.Groups["json"].Value);
+        var definitions = document.RootElement.GetProperty("token_storage_security_definitions").GetString();
+        Assert.NotNull(definitions);
+        Assert.Equal(multipleSchemes ? new[] { "Bearer", "QueryKey" } : new[] { "Bearer" },
+            JsonSerializer.Deserialize<string[]>(definitions));
+        Assert.Equal(serializationProbe, document.RootElement.GetProperty("serialization_probe").GetString());
+
+        var oauthConfig = Regex.Match(html, @"var oauthConfigObject = (?<json>\{.*\});");
+        Assert.True(oauthConfig.Success, "The rendered UI must contain its serialized OAuth configuration.");
+        Assert.False(oauthConfig.Groups["json"].Value.Contains("</script>", System.StringComparison.OrdinalIgnoreCase));
+        using var oauthDocument = JsonDocument.Parse(oauthConfig.Groups["json"].Value);
+        Assert.Equal(serializationProbe, oauthDocument.RootElement.GetProperty("clientId").GetString());
+
+        var interceptors = Regex.Match(html, @"var interceptors = (?<json>\{.*\});");
+        Assert.True(interceptors.Success, "The rendered UI must contain its serialized interceptor configuration.");
+        Assert.False(interceptors.Groups["json"].Value.Contains("</script>", System.StringComparison.OrdinalIgnoreCase));
+        using var interceptorDocument = JsonDocument.Parse(interceptors.Groups["json"].Value);
+        Assert.Contains(interceptorDocument.RootElement.EnumerateObject(), property =>
+            property.Value.GetString() == "function (request) { request.headers['x-probe'] = " + JsonSerializer.Serialize(serializationProbe) + "; return request; }");
+    }
+
+    private static async Task<(string Token, string Cookie)> GetChallenge(HttpClient client)
+    {
+        using var response = await client.GetAsync("/swagger/login.html");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        var token = Regex.Match(html, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(token);
+        return (WebUtility.HtmlDecode(token), string.Join("; ", response.Headers.GetValues("Set-Cookie").Select(value => value.Split(';')[0])));
+    }
+
     [Fact]
     public async Task Generator_can_resolve_before_UI_and_two_apps_keep_independent_options()
     {

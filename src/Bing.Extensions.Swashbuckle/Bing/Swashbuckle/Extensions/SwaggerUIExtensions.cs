@@ -13,6 +13,20 @@ namespace Bing.Swashbuckle;
 // ReSharper disable once InconsistentNaming
 public static class SwaggerUIExtensions
 {
+    /// <summary>
+    /// 使用宿主脚本预注册的函数，禁用回调/插件字符串求值。
+    /// 通过 InjectJavascript 加载脚本并设置 window.BingSwaggerCallbackRegistry；ContentSecurityPolicy 可启用完整的受控页面策略。
+    /// </summary>
+    public static void UseRegisteredCallbacks(this SwaggerUIOptions options, string requestInterceptor = null,
+        string responseInterceptor = null, string onComplete = null, params string[] plugins)
+    {
+        if (options == null) throw new System.ArgumentNullException(nameof(options));
+        options.ConfigObject.AdditionalItems["bing_registered_callbacks"] = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            requestInterceptor, responseInterceptor, onComplete, plugins = plugins ?? System.Array.Empty<string>()
+        });
+    }
+
     #region UseDefaultUI(使用默认的UI)
 
     /// <summary>
@@ -77,7 +91,8 @@ public static class SwaggerUIExtensions
             throw new System.ArgumentException("At least one non-empty security definition is required.", nameof(configure));
         if (!System.Enum.IsDefined(typeof(WebCacheType), settings.CacheType)) throw new System.ArgumentOutOfRangeException(nameof(configure));
         options.ConfigObject.AdditionalItems["token_storage_cache_type"] = settings.CacheType.ToString();
-        options.ConfigObject.AdditionalItems["token_storage_security_definitions"] = settings.SecurityDefinitions.Distinct(System.StringComparer.Ordinal).ToArray();
+        options.ConfigObject.AdditionalItems["token_storage_security_definitions"] =
+            System.Text.Json.JsonSerializer.Serialize(settings.SecurityDefinitions.Distinct(System.StringComparer.Ordinal).ToArray());
         options.ConfigObject.AdditionalItems["token_storage_share_documents"] = settings.ShareBetweenDocuments;
         options.ConfigObject.AdditionalItems.Remove("token_storage_security_definition");
         options.ConfigObject.PersistAuthorization = false;

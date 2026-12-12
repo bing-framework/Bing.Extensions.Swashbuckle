@@ -347,6 +347,22 @@ test("configuration preserves existing plugins and accepts legacy single-name co
     assert.equal(h.chosen().items.size, 1);
 });
 
+test("configuration parses a JSON string of security definition names", () => {
+    const h = harness("Session", { token_storage_security_definitions: '["Bearer","QueryKey"]' });
+    h.authorize("Bearer", "bearer-token");
+    h.authorize("QueryKey", "query-token");
+    assert.equal(h.chosen().items.size, 2);
+    assert.ok(h.chosen().getItem(h.key("Bearer")));
+    assert.ok(h.chosen().getItem(h.key("QueryKey")));
+});
+
+test("invalid security definition JSON disables token storage without evaluating it", () => {
+    const config = { token_storage_cache_type: "Session", token_storage_security_definitions: '["Bearer",(globalThis.pwned=true)]' };
+    configure(config, { location: { pathname: "/docs/index.html", href: "https://example.test/docs/index.html" } });
+    assert.equal(config.plugins, undefined);
+    assert.equal(globalThis.pwned, undefined);
+});
+
 test("index function parser retains async interceptors and their returned Promise", async () => {
     const fs = require("node:fs"), vm = require("node:vm");
     const html = fs.readFileSync(require("node:path").join(__dirname, "../../src/Bing.Extensions.Swashbuckle/Bing/Swashbuckle/Resources/index.html"), "utf8");
@@ -358,4 +374,13 @@ test("index function parser retains async interceptors and their returned Promis
     assert.equal(typeof result.then, "function");
     assert.equal(await result, value);
     assert.equal(value.changed, true);
+});
+
+test("index template embeds serialized configuration as object expressions", () => {
+    const fs = require("node:fs"), path = require("node:path");
+    const html = fs.readFileSync(path.join(__dirname, "../../src/Bing.Extensions.Swashbuckle/Bing/Swashbuckle/Resources/index.html"), "utf8");
+    assert.match(html, /var configObject = %\(ConfigObject\);/);
+    assert.match(html, /var oauthConfigObject = %\(OAuthConfigObject\);/);
+    assert.match(html, /var interceptors = %\(Interceptors\);/);
+    assert.doesNotMatch(html, /JSON\.parse\('%\((?:ConfigObject|OAuthConfigObject|Interceptors)\)'\)/);
 });

@@ -4,7 +4,13 @@
     else root.BingSwaggerAuthorization = factory;
 }(typeof window === "undefined" ? globalThis : window, function configureAuthorizationStorage(config, browser) {
     const mode = config.token_storage_cache_type;
-    const names = [...new Set(config.token_storage_security_definitions || [config.token_storage_security_definition])].filter(Boolean);
+    let configuredNames = config.token_storage_security_definitions || [config.token_storage_security_definition];
+    if (typeof configuredNames === "string") {
+        try { configuredNames = JSON.parse(configuredNames); } catch (_) { configuredNames = []; }
+    }
+    const names = Array.isArray(configuredNames)
+        ? [...new Set(configuredNames.filter(name => typeof name === "string" && name))]
+        : [];
     if (!names.length || (mode !== "Session" && mode !== "Local")) return;
     config.persistAuthorization = false;
     const uiPath = browser.location.pathname.replace(/index\.html$/, "");

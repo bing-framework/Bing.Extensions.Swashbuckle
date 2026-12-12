@@ -45,6 +45,7 @@
     <!--<script src="https://unpkg.com/swagger-ui-dist@5.22.0/swagger-ui-standalone-preset.js" crossorigin></script>-->
     <!--<script src="https://unpkg.com/@asciidoctor/core@2.2.6/dist/browser/asciidoctor.js" crossorigin></script>-->
     <script src="resources?name=authorization-storage.js" charset="utf-8"></script>
+    <script src="resources?name=registered-callbacks.js" charset="utf-8"></script>
     <script>
         /* Source: https://gist.github.com/lamberta/3768814
         * Parse a string function definition and return a function object. Does not use eval.
@@ -164,8 +165,8 @@
         }
 
         window.onload = function () {
-            var configObject = JSON.parse('%(ConfigObject)');
-            var oauthConfigObject = JSON.parse('%(OAuthConfigObject)');
+            var configObject = %(ConfigObject);
+            var oauthConfigObject = %(OAuthConfigObject);
 
 
 
@@ -199,12 +200,15 @@
             configObject.requestSnippetsEnabled = true;
 
             // Parse and add interceptor functions
-            var interceptors = JSON.parse('%(Interceptors)');
-            if (interceptors.RequestInterceptorFunction) {
+            var interceptors = %(Interceptors);
+            if (configObject.bing_registered_callbacks) {
+                BingSwaggerCallbacks(configObject, interceptors, window);
+            }
+            if (!configObject.bing_registered_callbacks && interceptors.RequestInterceptorFunction) {
                 var customRequestInterceptor = parseFunction(interceptors.RequestInterceptorFunction);
                 configObject.requestInterceptor = customRequestInterceptor;
             }
-            if (interceptors.ResponseInterceptorFunction) {
+            if (!configObject.bing_registered_callbacks && interceptors.ResponseInterceptorFunction) {
                 configObject.responseInterceptor = parseFunction(interceptors.ResponseInterceptorFunction);
             }
 
