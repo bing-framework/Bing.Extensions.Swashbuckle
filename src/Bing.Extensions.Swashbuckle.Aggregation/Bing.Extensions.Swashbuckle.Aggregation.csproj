@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../common.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Bing.Extensions.Swashbuckle.Aggregation</AssemblyName>
+    <PackageId>Bing.Extensions.Swashbuckle.Aggregation</PackageId>
+    <Description>按宿主白名单提供独立的远程 Swagger / OpenAPI 文档入口。</Description>
+    <DocumentationFile>$(MSBuildProjectDirectory)/obj/$(Configuration)/$(TargetFramework)/$(AssemblyName).xml</DocumentationFile>
+    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.OpenApi.Readers" Version="1.6.30" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Bing.Extensions.Swashbuckle.Aggregation.Tests" />
+  </ItemGroup>
+</Project>
