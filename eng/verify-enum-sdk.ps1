@@ -6,6 +6,7 @@ try {
     $taskOutput = Join-Path $taskRoot 'artifacts/enum-sdk'
     $taskToolPath = Join-Path $taskRoot 'artifacts/tools/nswag'
     New-Item -ItemType Directory -Force -Path $taskOutput | Out-Null
+    New-Item -ItemType Directory -Force -Path $taskToolPath | Out-Null
     $taskTools = dotnet tool list --tool-path $taskToolPath
     if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect local SDK tools.' }
     if (-not ($taskTools -match 'nswag.consolecore\s+14\.7\.1\s')) {
