@@ -35,6 +35,8 @@ public static class SwaggerExportExtensions
         if (string.IsNullOrWhiteSpace(options.OutputDirectory)) throw new ArgumentException("Swagger export requires an output directory.", nameof(configure));
         if (options.Formats == 0 || (options.Formats & ~SwaggerExportFormat.All) != 0)
             throw new ArgumentOutOfRangeException(nameof(options.Formats));
+        if (options.Preset != SwaggerExportPreset.Full && options.Preset != SwaggerExportPreset.Reading)
+            throw new ArgumentOutOfRangeException(nameof(options.Preset));
         cancellationToken.ThrowIfCancellationRequested();
         var directory = Path.GetFullPath(options.OutputDirectory);
         await using var scope = new SwaggerAsyncScope(services.CreateScope());
@@ -64,8 +66,8 @@ public static class SwaggerExportExtensions
             var fileName = "openapi-" + Uri.EscapeDataString(name);
             Add(SwaggerExportFormat.Json, ".json", () => json);
             Add(SwaggerExportFormat.Yaml, ".yaml", () => Serialize(document, options.SerializeAsV2, yaml: true));
-            Add(SwaggerExportFormat.Markdown, ".md", () => SwaggerOfflineRenderer.Markdown(name, json));
-            Add(SwaggerExportFormat.Html, ".html", () => SwaggerOfflineRenderer.Html(name, json));
+            Add(SwaggerExportFormat.Markdown, ".md", () => SwaggerOfflineRenderer.Markdown(name, json, options.Preset));
+            Add(SwaggerExportFormat.Html, ".html", () => SwaggerOfflineRenderer.Html(name, json, options.Preset));
 
             void Add(SwaggerExportFormat format, string extension, Func<string> render)
             {

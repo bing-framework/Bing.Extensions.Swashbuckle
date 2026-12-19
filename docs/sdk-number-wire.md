@@ -18,7 +18,7 @@ HTTP number token
 
 ## 生成与分发
 
-使用原始 OpenAPI 3.0.x JSON 文档和独立映射文件。映射必须逐个指定 `components.schemas` 下的数字叶，包括属性、数组 `items` 或字典 `additionalProperties`；共享 `$ref` 的所有使用位置都会受影响，不能按属性名猜测。
+使用原始 OpenAPI 3.0.x 或下述 3.1.x 子集的 JSON 文档和独立映射文件。映射必须逐个指定 `components.schemas` 下的数字叶，包括属性、数组 `items` 或字典 `additionalProperties`；共享 `$ref` 的所有使用位置都会受影响，不能按属性名猜测。
 
 ```json
 {
@@ -49,7 +49,21 @@ pwsh -NoProfile -File eng/sdk/number-wire/generate.ps1 `
   -ArtifactDirectory artifacts/continuation-20261203/sdk-number/manual-generation
 ```
 
-这条仓库命令的输入固定为 `tests/SdkNumber.Fixture/`；业务集成应先执行上述 `project.py`，再把配置的 `documentGenerator.fromDocument.url` 指向自己的内部视图，并显式指定生成代码输出。内部视图仅供生成，不替换服务的 Swagger 文档，也不作为新版本 wire 契约发布。
+这条仓库命令默认读取 `tests/SdkNumber.Fixture/`，可用 `-InputDocument` 指定同一映射的另一份文档。业务集成应先执行上述 `project.py`，再把配置的 `documentGenerator.fromDocument.url` 指向自己的内部视图，并显式指定生成代码输出。内部视图仅供生成，不替换服务的 Swagger 文档，也不作为新版本 wire 契约发布。
+
+### OpenAPI 3.1
+
+仅 number-wire 的投影入口支持 [OpenAPI 3.1 默认方言](https://spec.openapis.org/oas/v3.1.1.html#specifying-schema-dialects)。输入仍是原始 3.1 文档，给固定版本 NSwag 的内部视图是 3.0.3。`projection.json` 的 `sourceOpenApi`、`sourceSha256`、`changes[].before` 和引用指针均指向原始输入。旧的字符串协议工具仍只接受 3.0.x。
+
+| 3.1 写法 | 生成和验证行为 |
+| --- | --- |
+| `type: ["integer", "null"]` 等 | 一个具体类型，可带一个 `null`，顺序不限。数组、字典值和对象按各自节点处理。可空不代表可以省略，`required` 仍独立生效。 |
+| `anyOf` / `oneOf` 中一个 `{"type":"null"}` | 其余分支可以是单个非空数字叶（内联或本地引用），或非空对象的本地引用。选中内联叶时使用原始指针，例如 `/components/schemas/Order/properties/id/anyOf/1`；引用则选目标叶。外层可空不修改共享目标。 |
+| 数字 `const`、字符串判别标签 `const` | 转入单值枚举；有 `enum` 时取交集。数字按原始精度比较；枚举或常量排除 null 时，类型数组中的 null 不再放宽限制。 |
+| 数值型 `exclusiveMinimum` / `exclusiveMaximum` | 与普通上下界取较严格者，相同值优先开区间。拒绝空区间和 3.0 的布尔排他标志。 |
+| 本地 schema `$ref` | 可以带 `title`、`description`，两者仅在内部视图省略，不写入共享目标。带额外断言或方向标志的引用、直接引用将被移除的可空组合分支均拒绝。 |
+
+这是针对精确数字客户端的投影，不是通用 3.1 格式转换器。多具体类型的联合、纯 null、混用 3.0 的 `nullable`、自定义方言、动态引用及条件 schema 不在支持范围内。遇到这些情况应先明确业务模型，不能仅改文档版本号。验证失败不会覆盖既有生成结果。
 
 ## C# 接入
 
@@ -90,7 +104,7 @@ var exactValue = document.RootElement.GetProperty("responseOnly").GetString();
 
 ## TypeScript 接入
 
-把 [numberWire.ts](../eng/sdk/number-wire/typescript/numberWire.ts) 与生成代码一同编译，目标为 ES2022；需要 BigInt、Fetch、Web Streams、TextEncoder/TextDecoder、AbortController。TypeScript 固定为 **5.9.3**。Node 和 Chromium 的实际 HTTP 支持矩阵及证据见 [本轮扩展记录](sdk-extension-status-2026-12-04.md)；其他浏览器未纳入当前验收。
+把 [numberWire.ts](../eng/sdk/number-wire/typescript/numberWire.ts) 与生成代码一同编译，目标为 ES2022；需要 BigInt、Fetch、Web Streams、TextEncoder/TextDecoder、AbortController。TypeScript 固定为 **5.9.3**。[本地 HTTP 验收](feature-status.md#本次定向验证)覆盖 Node 和 Playwright 的 Chromium、Firefox、WebKit。WebKit 结果不代表已在 macOS 或 iOS Safari 真机验收。
 
 ```typescript
 import { NumberClient } from "./generated/Client";
@@ -114,11 +128,13 @@ const result = await client.echo(payload);
 
 ## 范围与失败行为
 
-操作由 **method + 完整应用内 path** 选择，并按真实 HTTP status 选择响应 schema；`default` 仅在确实声明时使用。plan 显式记录未受影响操作的空 schema。未知 method/path 在发送前抛出 `NumberWireException` / `NumberWireError`，所以错误的运行时 base path 无法绕过适配器。生成器拒绝转义/歧义路径和带 path 前缀/变量的 `servers`；网关前缀须包含在 OpenAPI 的 `paths` 中，运行时 base URL 只包含 origin。
+操作由 **method + 完整应用内 path** 选择，并按真实 HTTP status 选择响应 schema；`default` 仅在确实声明时使用。plan 显式记录未受影响操作的空 schema。未知 method/path 在发送前抛出 `NumberWireException` / `NumberWireError`。生成器拒绝歧义路径和带 path 前缀/变量的 `servers`；网关前缀须包含在 OpenAPI 的 `paths` 中，运行时 base URL 只包含 origin。
 
-现在支持 `/v1/number/items/{id}` 这类整段路径参数，单个值限定为非空 `[A-Za-z0-9._~-]+`，适合数字 ID、GUID 与包含普通英文句点的 slug，例如 `release.v1` 或 `a..b`；单独的 `.` 和 `..` 不接受。不支持内嵌 `{id}.json` 模板、百分号编码、Unicode 或跨段路径值；不支持结构在生成阶段拒绝，不合法运行值在内层 HTTP 前拒绝。参数须 inline、`in: path`、`required: true` 并与模板名对应；operation 的同 name/in 声明覆盖 path item 声明。精确数字投影仍只适用于 body，选定数字的 path/query/header/cookie 参数仍会拒绝。
+整段参数如 `/v1/number/items/{id}` 接受非空 ASCII 字母、数字、`._~-` 和非 ASCII Unicode 字符，例如 `release.v1`、`a..b`、`订单-42.é`。传给生成方法的是原始值，不要预先编码。固定路径和请求路径都先按斜杠切段，再按 UTF-8 解码一次做匹配；例如 `/caf%C3%A9` 和 `/café` 匹配同一固定路径。plan 中仍保存原始路径，不修改实际请求，不做大小写或 Unicode 归一化。
 
-固定路径优先：若 `/items/static` 已声明，访问该地址时只选该路径的 operation；没有声明对应方法会拒绝，不回退到 `/items/{id}`。生成器拒绝同方法可能同时匹配的两个模板，也拒绝同层级仅参数名称不同的模板。允许句点后，原先不重叠的部分带点路径模板可能变为歧义并被拒绝。路径比较区分大小写，查询字符串不参与选操作。生成代码、plan 和 C#/TypeScript runtime 必须一起更新；旧 runtime 不支持带点参数。
+不接受空参数、单独的 `.` 或 `..`、空白、控制符、BOM、非法 UTF-8、解码后的分隔符、花括号或残留的 `%`。内嵌 `{id}.json`、跨段模板仍不支持。路径参数须 inline、`in: path`、`required: true` 并与模板名对应；operation 的同 name/in 声明覆盖 path item 声明。精确数字投影仍只适用于 body，选定数字的 path/query/header/cookie 参数仍会拒绝。
+
+固定路径优先：若 `/items/static` 已声明，访问 `/items/%73tatic` 也只选该路径的 operation；没有声明对应方法则拒绝，不回退到 `/items/{id}`。同方法解码后的重复路径、可同时匹配的两个模板、同层级仅参数名不同的模板均拒绝。查询字符串不参与选择。生成代码、plan 和 C#/TypeScript runtime 必须一起更新。
 
 ```typescript
 // 仓库 fixture 的生成方法：id 仍是普通路径参数，body 精确字段保持 string。
@@ -132,7 +148,21 @@ adapter 检查可观察到的原始路径和规范化路径。调用者若先构
 
 受影响对象按传输方向处理 `readOnly` / `writeOnly`，包括经本地 `$ref` 声明的注解和对象中的未选定字段：请求剔除 readOnly 字段，响应剔除 writeOnly 字段，分别只检查该方向的 required。生成 DTO 的双向共用模型将这些方向专用字段标为可选，避免普通反序列化器先拒绝合法省略；原 plan 保留完整约束，adapter 仍检查真正必填的字段。即使生成 DTO 写出另一方向字段的 `null` 占位，也会按方向剔除。非布尔注解或同时 readOnly/writeOnly 在生成时拒绝。
 
-生成阶段对外部引用、composition（allOf/oneOf/anyOf/not）、`$ref` siblings、受影响的 query/header/path/cookie/响应 header、form/multipart/流式 media、回调、缺失 schema/media、非内联 request/response/parameter fail-fast。受影响 body 必须只有 `application/json`。v1 对整份文档采用保守子集：即使未受影响 schema 中存在 composition 或外部引用也拒绝；无 body 仅允许显式 204/304 响应。
+生成阶段拒绝外部引用、不支持的 `$ref` 同级字段、受影响的 query/header/path/cookie/响应 header、form/multipart/流式 media、回调、缺失 schema/media、非内联 request/response/parameter。受影响 body 必须只有 `application/json`。3.0 中的 schema 引用必须独立出现；3.1 的注解例外见上表。无 body 仅允许显式 204/304 响应。
+
+### 组合对象
+
+仅在生成阶段展平依赖所选数字叶的对象。可以选择具名类型中的字段，或直接选择 `/components/schemas/Invoice/allOf/0/properties/amount`。plan 与审查报告始终按原始 OpenAPI 的指针标识叶；生成视图中的对应字段则是 `Invoice.properties.amount`。数组、字典、示例和默认值按原始字段映射转换。未参与转换的组合子树保持不变。
+
+- `allOf` 合并各分支和根对象声明的属性，必填取并集，再按请求和响应方向处理。重复字段的原定义和数字投影必须一致。
+- `oneOf` / `anyOf` 的属性、必填项和对应投影一致时，仍共用一套规则。字符串判别字段可以有不同枚举值；具名分支在生成视图中用字符串模式保留取值约束，兼容 .NET 6。
+- 分支布局不同时，必须声明 `discriminator.propertyName`，并在每个分支提供双向必填、不可为空的字符串标签。显式 `mapping` 必须一对一覆盖本地引用；若未提供，则各分支须有互不相同的单值字符串枚举。有映射又有枚举时两者必须一致。不根据数字外观或分支顺序猜测。不同定义的同名字段仅在两边都是显式选中的数字叶时合并为字符串。
+- 只有需要动态选择的文档才生成 `number-plan.json` v2。映射输入仍为 v1；新版 C# 和 TypeScript 适配器同时读取 v1/v2。更新时一起分发生成的 DTO、计划和适配器。共用 DTO 只要求各分支双向都需要的字段，不初始化其他分支独有的默认值。运行时按当前分支检查必填、方向和精确数值约束，不代替服务端执行完整的组合验证。
+- 受影响的 `not`、同级多个组合关键字、非对象分支、组合层的字典值 schema、同一对象的循环继承及展平后无法解析的引用在生成时拒绝。共享的数字叶应放在独立具名类型中，通过本地 `$ref` 引用。旧的字符串 wire 工具不启用这套规则。
+
+例如 [LedgerChange](../tests/SdkNumber.Fixture/numeric.openapi.json) 的 `counter` 分支要求整数 `delta` 和无符号 `revision`；`charge` 要求十进制 `delta` 和 `fee`。SDK 对象中的 `{"delta":"0.1","fee":"0.1","kind":"charge"}` 会发送为 `{"delta":0.1,"fee":0.1,"kind":"charge"}`，标签顺序无关。缺失或未知标签、混入其他分支专属字段都会失败；请求中生成 DTO 留下的非活动字段 `null` 占位会被剔除。声明的错误响应也按所选分支恢复精确文本。
+
+受影响对象还必须读取未选定直接属性的方向注解：若同一属性值的组合分支经本地引用或嵌套组合携带 `readOnly: true` / `writeOnly: true`，生成器会拒绝，不推断或合并分支方向；显式写在属性根或其纯本地引用链目标上的方向注解仍按原规则处理。方向检查只沿同一值层级的本地引用及组合分支前进，跟踪已访问节点以终止循环，并受深度 64 预算限制。
 
 运行时受影响 body 必须是 UTF-8 `application/json`；不声明 charset 或声明 `utf-8` 均可，其他 charset 拒绝。无效 JSON、重复键（含转义后重名）、尾随数据、非法转义、错误 token 类型、越界整数、非整数值、decimal 不精确可表示值、enum/约束违例均拒绝。请求失败发生在内层 transport 前；响应失败发生在生成 DTO 反序列化前。
 
@@ -165,13 +195,18 @@ python eng/sdk/number-wire/verify.py --stage codec `
 python eng/sdk/number-wire/verify.py `
   --artifacts artifacts/sdk-extension-20261204/local-http
 
-# L3：同时运行固定 Chromium 的真实 ES2022 模块 / Fetch 消费者
-python eng/sdk/number-wire/verify.py --browser `
+# L3：先安装 tests/browser 的锁定依赖和对应引擎；单独写 --browser 时只运行 Chromium
+node tests/browser/node_modules/playwright/cli.js install chromium firefox webkit
+python eng/sdk/number-wire/verify.py --browser chromium firefox webkit `
   --artifacts artifacts/sdk-extension-20261204/local-browser
+
+# 同一业务契约改用 3.1 输入，独立生成并运行相同的消费者
+python eng/sdk/number-wire/verify.py --openapi 3.1 --browser chromium firefox webkit `
+  --artifacts artifacts/sdk-extension-20261204/local-browser-31
 ```
 
 verify 要求新的空证据目录，保留诊断失败日志，记录实际命令/退出码/工具/源和二进制 hash，最终核对候选源码与原 OpenAPI/映射未变。工具路径固定为已有 `artifacts/tools/nswag` 14.7.1；TS 编译器从 `eng/contract/node_modules` 或 `tests/SdkConsumer.TypeScript/node_modules` 读取，并核验 5.9.3，不自动安装依赖。
 
 真实 fixture 使用原生 long/ulong/decimal DTO。矩阵覆盖 ±(2^53−1) 及相邻值、Int64 两端、UInt64.MaxValue、decimal 0.1/高精度/正负 Max/1e-28、数值等价形式、enum、nullable、数组、字典、共享引用和声明 400 code/detail；内层捕获检查 number token 及精确值，外层比较 string 文本。还覆盖方向专用必填字段、可选 body 的省略与提供、必填 body 缺失。非法 SDK 输入核对服务器请求增量为零；错误响应须在 DTO 前失败。工具测试覆盖示例、映射、源文件保护和受影响不支持结构。
 
-路径与浏览器扩展结果见 [此前记录](sdk-extension-status-2026-12-04.md)，带点路径及最新矩阵见 [本轮记录](readable-composition-sdk-dot-status-2026-12-04.md)。最初静态路径版本的 [SDK 执行报告](../artifacts/continuation-20261203/sdk-report.md) 保留历史身份。远程 CI 和业务方选择哪些 schema 精确化属于外部接入/批准门禁，不由本地 fixture 代替。
+本轮矩阵和后续范围见 [功能状态](feature-status.md)。[数值增量审查](sdk-numeric-review.md) 可在选择字段前比对报告，审核结果不会自动修改映射。此前的 [浏览器扩展](sdk-extension-status-2026-12-04.md) 和 [带点路径记录](readable-composition-sdk-dot-status-2026-12-04.md) 保留历史身份。远程 CI 和业务方选择哪些 schema 精确化属于外部接入/批准门禁。

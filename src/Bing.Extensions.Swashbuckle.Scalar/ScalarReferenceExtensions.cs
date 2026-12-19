@@ -30,7 +30,8 @@ public static class ScalarReferenceExtensions
             throw new ArgumentException("Scalar documentPath must be an application-local absolute path without query or traversal.", nameof(documentPath));
         var script = File.ReadAllBytes(Path.GetFullPath(scriptFile ?? throw new ArgumentNullException(nameof(scriptFile))));
         if (script.Length == 0) throw new ArgumentException("Scalar script is empty.", nameof(scriptFile));
-        var initializationScript = LoadInitializationScript();
+        var initializationScript = LoadResource("scalar-init.js");
+        var mobileStyle = LoadResource("scalar-mobile.css");
         // 认证中间件始终先于 Scalar 执行，避免依赖宿主记住安全的中间件顺序。
         var settings = app.ApplicationServices.GetRequiredService<SwaggerExOptions>();
         var configureUi = settings.UseSwaggerUIAction;
@@ -47,7 +48,9 @@ public static class ScalarReferenceExtensions
             var route = (prefix.Length == 0 ? "" : "/" + prefix) + "/resources/scalar";
             var path = context.Request.Path.Value;
             var isInitializer = options.ContentSecurityPolicy != null && path == route + "/scalar-init.js";
-            if (path != route && path != route + "/" && path != route + "/scalar.js" && !isInitializer) { await next(); return; }
+            var isHelpStyle = path == route + "/authorization-help.css";
+            var isMobileStyle = path == route + "/scalar-mobile.css";
+            if (path != route && path != route + "/" && path != route + "/scalar.js" && !isInitializer && !isHelpStyle && !isMobileStyle) { await next(); return; }
             context.Response.Headers["Cache-Control"] = "no-store";
             context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             if (!HttpMethods.IsGet(context.Request.Method))
@@ -57,6 +60,12 @@ public static class ScalarReferenceExtensions
                 return;
             }
             if (path == route) { context.Response.Redirect(context.Request.PathBase + route + "/"); return; }
+            if (isHelpStyle || isMobileStyle)
+            {
+                context.Response.ContentType = "text/css; charset=utf-8";
+                await context.Response.Body.WriteAsync(isMobileStyle ? mobileStyle : AuthorizationHelp.Css, context.RequestAborted);
+                return;
+            }
             if (path == route + "/scalar.js" || isInitializer)
             {
                 context.Response.ContentType = "text/javascript; charset=utf-8";
@@ -84,16 +93,18 @@ public static class ScalarReferenceExtensions
                     : "<script src=\"scalar-init.js\"" + nonceAttribute + "></script>");
             context.Response.ContentType = "text/html; charset=utf-8";
             await context.Response.WriteAsync("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" + nonceMeta + "<title>" +
-                HtmlEncoder.Default.Encode(options.ProjectName) + "</title></head><body><nav><a href=\"" + swaggerLink + "\">Swagger UI</a>" + logout +
+                HtmlEncoder.Default.Encode(options.ProjectName) + "</title>" + (logout.Length > 0 ? AuthorizationHelp.Stylesheet : "") +
+                "<link rel=\"stylesheet\" href=\"scalar-mobile.css\"></head><body><nav><a href=\"" + swaggerLink + "\">Swagger UI</a>" +
+                (logout.Length > 0 ? AuthorizationHelp.Render("Test Request") : "") + logout +
                 "</nav>" + application + scripts + "</body></html>", context.RequestAborted);
         });
         return app;
     }
 
-    private static byte[] LoadInitializationScript()
+    private static byte[] LoadResource(string name)
     {
-        using var stream = typeof(ScalarReferenceExtensions).Assembly.GetManifestResourceStream("Bing.Swashbuckle.Scalar.Resources.scalar-init.js")
-            ?? throw new InvalidOperationException("The embedded Scalar initialization script is missing.");
+        using var stream = typeof(ScalarReferenceExtensions).Assembly.GetManifestResourceStream("Bing.Swashbuckle.Scalar.Resources." + name)
+            ?? throw new InvalidOperationException($"The embedded Scalar resource {name} is missing.");
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
         return buffer.ToArray();

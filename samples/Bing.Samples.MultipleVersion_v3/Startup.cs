@@ -8,46 +8,45 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.PlatformAbstractions;
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 
 namespace Bing.Samples.MultipleVersion
 {
     /// <summary>
-    /// Æô¶¯ÅäÖÃ
+    /// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
     /// </summary>
     public class Startup
     {
         /// <summary>
-        /// ³õÊ¼»¯Ò»¸ö<see cref="Startup"/>ÀàÐÍµÄÊµÀý
+        /// ï¿½ï¿½Ê¼ï¿½ï¿½Ò»ï¿½ï¿½<see cref="Startup"/>ï¿½ï¿½ï¿½Íµï¿½Êµï¿½ï¿½
         /// </summary>
-        /// <param name="configuration">ÅäÖÃ</param>
+        /// <param name="configuration">ï¿½ï¿½ï¿½ï¿½</param>
         public Startup(IConfiguration configuration)
         {
             Configuration = configuration;
         }
 
         /// <summary>
-        /// ÅäÖÃ
+        /// ï¿½ï¿½ï¿½ï¿½
         /// </summary>
         public IConfiguration Configuration { get; }
 
         /// <summary>
-        /// ÅäÖÃ·þÎñ
+        /// ï¿½ï¿½ï¿½Ã·ï¿½ï¿½ï¿½
         /// </summary>
-        /// <param name="services">·þÎñ¼¯ºÏ</param>
+        /// <param name="services">ï¿½ï¿½ï¿½ñ¼¯ºï¿½</param>
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddControllers();
-            #region SwaggerÏà¹Ø²Ù×÷
+            #region Swaggerï¿½ï¿½Ø²ï¿½ï¿½ï¿½
 
             services.AddSwaggerEx(o =>
             {
                 StartupConfig.ConfigureServicesByMultipleVersionApi(o);
             });
 
-            // ÆôÓÃ JSON.NET
+            // ï¿½ï¿½ï¿½ï¿½ JSON.NET
             services.AddSwaggerGenNewtonsoftSupport();
 
             #endregion
@@ -66,7 +65,7 @@ namespace Bing.Samples.MultipleVersion
         }
 
         /// <summary>
-        /// ÅäÖÃÇëÇó¹ÜµÀ
+        /// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Üµï¿½
         /// </summary>
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
@@ -79,7 +78,7 @@ namespace Bing.Samples.MultipleVersion
 
             app.UseAuthorization();
 
-            #region SwaggerÏà¹Ø²Ù×÷
+            #region Swaggerï¿½ï¿½Ø²ï¿½ï¿½ï¿½
 
             app.UseSwaggerEx(o =>
             {

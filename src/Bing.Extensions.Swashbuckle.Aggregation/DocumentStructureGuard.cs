@@ -9,7 +9,7 @@ internal static class DocumentStructureGuard
     internal const int MaximumDepth = 64;
     internal const int MaximumNodes = 100_000;
 
-    internal static void Validate(string text, CancellationToken cancellationToken)
+    internal static string? Validate(string text, CancellationToken cancellationToken)
     {
         using var reader = new StringReader(text);
         var parser = Parser.CreateParser(reader);
@@ -18,10 +18,22 @@ internal static class DocumentStructureGuard
         var declaredAnchors = new HashSet<string>(StringComparer.Ordinal);
         var documents = 0;
         var nodes = 0;
+        string? rootKey = null, openApi = null;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!parser.MoveNext()) break;
+            // 根映射的键和值各占一个起始事件；只用顶层版本分流，避免把流式 YAML 当作严格 JSON。
+            if (frames.Count == 1 && parser.Current is NodeEvent or AnchorAlias)
+            {
+                var scalarValue = (parser.Current as Scalar)?.Value;
+                if (rootKey == null) rootKey = scalarValue ?? "";
+                else
+                {
+                    if (rootKey == "openapi") openApi = scalarValue;
+                    rootKey = null;
+                }
+            }
             switch (parser.Current)
             {
                 case DocumentStart:
@@ -54,6 +66,7 @@ internal static class DocumentStructureGuard
             }
         }
         if (documents != 1 || frames.Count != 0) throw Invalid();
+        return openApi;
 
         void Declare(string? anchor)
         {

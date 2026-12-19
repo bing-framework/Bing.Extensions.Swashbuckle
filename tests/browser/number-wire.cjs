@@ -2,10 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 
 async function main() {
-  const [base, framework, directory] = process.argv.slice(2);
+  const [base, framework, directory, requestedEngine = 'chromium'] = process.argv.slice(2);
+  const engines = { chromium: playwright.chromium, firefox: playwright.firefox, webkit: playwright.webkit };
+  assert.ok(Object.prototype.hasOwnProperty.call(engines, requestedEngine), 'Browser engine must be chromium, firefox or webkit: ' + requestedEngine);
+  const engine = engines[requestedEngine];
   const origin = new URL(base);
   assert.equal(origin.hostname, '127.0.0.1');
   assert.equal(origin.protocol, 'http:');
@@ -15,7 +18,9 @@ async function main() {
   const output = fs.realpathSync(directory);
   const relative = path.relative(fs.realpathSync(path.join(root, 'artifacts')), output);
   assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative), 'Evidence must be under artifacts');
-  const reportPath = path.join(output, `browser-${framework}.json`);
+  const reportPath = path.join(output, requestedEngine === 'chromium'
+    ? `browser-${framework}.json`
+    : `browser-${framework}-${requestedEngine}.json`);
   assert.ok(!fs.existsSync(reportPath), 'Existing evidence cannot be overwritten');
   const sha = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   const files = new Map([
@@ -23,10 +28,10 @@ async function main() {
     ['/__sdk/generated/Client.js', path.join(output, 'browser-compiled/generated/Client.js')],
     ['/__sdk/runtime/numberWire.js', path.join(output, 'browser-compiled/runtime/numberWire.js')]
   ]);
-  const report = { status: 'RUNNING', framework, base: origin.origin, external: [], errors: [], network: [], sources: Object.fromEntries([...files].map(([url, file]) => [url, { path: path.relative(root, file).replaceAll('\\', '/'), sha256: sha(file) }])) };
+  const report = { status: 'RUNNING', framework, engine: requestedEngine, base: origin.origin, external: [], errors: [], network: [], sources: Object.fromEntries([...files].map(([url, file]) => [url, { path: path.relative(root, file).replaceAll('\\', '/'), sha256: sha(file) }])) };
   let browser;
   try {
-    browser = await chromium.launch();
+    browser = await engine.launch();
     report.browser = browser.version();
     report.playwright = require('playwright/package.json').version;
     assert.equal(report.playwright, '1.62.1');

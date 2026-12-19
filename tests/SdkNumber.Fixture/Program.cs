@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
@@ -13,7 +14,7 @@ app.MapPost("/v1/number/items/{id}", async (HttpContext context, string id) =>
     if (body.RootElement.TryGetProperty("responseOnly", out _) || body.RootElement.GetProperty("requestOnly").GetInt64() != long.MaxValue)
         return Results.BadRequest();
     context.Response.Headers["X-Number-Wire"] = "native-number";
-    context.Response.Headers["X-Path-Id"] = id;
+    context.Response.Headers["X-Path-Id"] = Uri.EscapeDataString(id);
     context.Response.Headers["X-Path-Route"] = "template";
     return Results.Json(new { responseOnly = ulong.MaxValue });
 });
@@ -21,7 +22,7 @@ app.MapGet("/v1/number/items/{id}", (HttpContext context, string id) =>
 {
     Interlocked.Increment(ref requests);
     context.Response.Headers["X-Number-Wire"] = "native-number";
-    context.Response.Headers["X-Path-Id"] = id;
+    context.Response.Headers["X-Path-Id"] = Uri.EscapeDataString(id);
     context.Response.Headers["X-Path-Route"] = "template";
     return Results.Json(new { responseOnly = ulong.MaxValue });
 });
@@ -111,10 +112,22 @@ public sealed class ExactPayload
     public decimal ConstrainedAmount { get; set; } = 0.2m;
     public SharedNumeric Shared { get; set; } = new();
     public SharedNumeric OtherShared { get; set; } = new();
+    public LedgerChange? Adjustment { get; set; }
     public string Label { get; set; } = "";
     public double Ratio { get; set; } = 1.25;
     public string? ResponseMode { get; set; }
     public bool ForceError { get; set; }
+}
+public sealed class LedgerChange
+{
+    public string Kind { get; set; } = "";
+    public decimal Delta { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ulong? Revision { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? Fee { get; set; }
 }
 public sealed class SharedNumeric
 {

@@ -26,15 +26,22 @@ public sealed class NumberPlan
     }
     internal void Validate()
     {
-        if (Version != 1 || Contract != "original-number-wire-client-adapter") throw new NumberWireException("Unsupported number wire plan");
+        if (Version is not (1 or 2) || Contract != "original-number-wire-client-adapter") throw new NumberWireException("Unsupported number wire plan");
         if (Budgets.MaxBodyBytes is < 1 or > 1048576 || Budgets.MaxDepth is < 1 or > 64 || Budgets.MaxTokens is < 1 or > 100000
             || Budgets.MaxNumberChars is < 1 or > 256 || Budgets.MaxExponent is < 1 or > 256)
             throw new NumberWireException("Plan budgets must be positive and cannot exceed the version 1 runtime ceilings");
     }
 }
 
+public sealed class NumberDiscriminator
+{
+    public string PropertyName { get; set; } = "";
+    public Dictionary<string, NumberSchema> Mapping { get; set; } = new(StringComparer.Ordinal);
+}
+
 public sealed class NumberSchema
 {
+    public NumberDiscriminator? Discriminator { get; set; }
     public string? Kind { get; set; }
     public bool Nullable { get; set; }
     public string? Ref { get; set; }
@@ -156,6 +163,13 @@ public static class NumberCodec
         if (schema.Type == "object")
         {
             if (value.ValueKind != JsonValueKind.Object) throw new NumberWireException("Expected object at " + at);
+            var union = schema;
+            if (union.Discriminator is { } dispatch)
+            {
+                if (!value.TryGetProperty(dispatch.PropertyName, out var tag) || tag.ValueKind != JsonValueKind.String
+                    || !dispatch.Mapping.TryGetValue(tag.GetString()!, out schema))
+                    throw new NumberWireException("Missing or unknown discriminator at " + at + "/" + dispatch.PropertyName);
+            }
             var required = (request ? schema.RequiredRequest : schema.RequiredResponse) ?? schema.Required;
             var omitted = request ? schema.OmitRequest : schema.OmitResponse;
             foreach (var key in required)
@@ -164,6 +178,12 @@ public static class NumberCodec
             foreach (var member in value.EnumerateObject())
             {
                 if (omitted.Contains(member.Name)) continue;
+                if (union.Discriminator != null && union.Properties.ContainsKey(member.Name) && !schema.Properties.ContainsKey(member.Name))
+                {
+                    // The shared generated DTO can serialize unused optional properties as null.
+                    if (request && member.Value.ValueKind == JsonValueKind.Null) continue;
+                    throw new NumberWireException("Inactive branch property at " + at + "/" + member.Name);
+                }
                 writer.WritePropertyName(member.Name);
                 Write(writer, member.Value, plan, schema.Properties.TryGetValue(member.Name, out var target) ? target : schema.AdditionalProperties, request, depth + 1, at + "/" + member.Name);
             }
@@ -261,7 +281,8 @@ public static class NumberCodec
 internal sealed class NumberRoutes
 {
     private static readonly Regex Parameter = new(@"\A\{([A-Za-z0-9_~-]+)\}\z", RegexOptions.CultureInvariant);
-    private static readonly Regex Value = new(@"\A[A-Za-z0-9._~-]+\z", RegexOptions.CultureInvariant);
+    private static readonly Regex Value = new(@"\A(?:[A-Za-z0-9._~-]|[^\x00-\x9f\s\ufeff])+\z", RegexOptions.CultureInvariant);
+    private static readonly Regex Literal = new(@"\A(?:[A-Za-z0-9._~!$&'()*+,;=:@-]|[^\x00-\x9f\s\ufeff])*\z", RegexOptions.CultureInvariant);
     private static readonly Regex AbsoluteUrl = new(@"\Ahttps?://[^/?#]+(?<path>/[^?#]*)?(?:\?[^#]*)?\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private readonly List<Route> _routes = new();
     private sealed record Route(NumberOperation Operation, string?[] Segments, bool Template);
@@ -277,11 +298,13 @@ internal sealed class NumberRoutes
             if ((names.Count == 0 && operation.PathParameters is { Count: > 0 }) ||
                 (names.Count > 0 && (operation.PathParameters is null || !names.SequenceEqual(operation.PathParameters, StringComparer.Ordinal))))
                 throw new NumberWireException("Plan pathParameters must match distinct whole-segment template parameters");
-            if (!identities.Add((operation.Method, operation.Path))) throw new NumberWireException("Duplicate operation method/path identity");
+            if (names.Count == 0 && !identities.Add((operation.Method, string.Join("/", segments))))
+                throw new NumberWireException("Duplicate operation method/path identity");
             var route = new Route(operation, segments, names.Count > 0);
             foreach (var other in _routes.Where(entry => entry.Template && route.Template))
             {
-                if (other.Segments.SequenceEqual(segments, StringComparer.Ordinal) && other.Operation.Path != operation.Path)
+                if (other.Segments.SequenceEqual(segments, StringComparer.Ordinal) &&
+                    !other.Operation.PathParameters!.SequenceEqual(names, StringComparer.Ordinal))
                     throw new NumberWireException("Identical template hierarchies cannot use different parameter names");
                 if (other.Operation.Method == operation.Method && Overlap(other.Segments, segments))
                     throw new NumberWireException("Overlapping operation path templates");
@@ -298,8 +321,9 @@ internal sealed class NumberRoutes
         if (!match.Success) throw new NumberWireException("An unambiguous HTTP application URL without fragments is required");
         var path = match.Groups["path"].Success ? match.Groups["path"].Value : "/";
         var (segments, _) = Parse(path, false);
-        if (path != uri.AbsolutePath) throw new NumberWireException("Application paths must not change during URI normalization");
-        var concrete = _routes.Where(entry => !entry.Template && entry.Operation.Path == path).ToArray();
+        if (path != uri.AbsolutePath && !segments.SequenceEqual(Parse(uri.AbsolutePath, false).Segments, StringComparer.Ordinal))
+            throw new NumberWireException("Application paths must not change during URI normalization");
+        var concrete = _routes.Where(entry => !entry.Template && entry.Segments.SequenceEqual(segments, StringComparer.Ordinal)).ToArray();
         // A concrete path claims the path for every method, including undeclared methods.
         var candidates = concrete.Length > 0 ? concrete : _routes.Where(entry => entry.Template && Matches(entry.Segments, segments));
         return candidates.FirstOrDefault(entry => entry.Operation.Method == request.Method.Method)?.Operation
@@ -322,9 +346,14 @@ internal sealed class NumberRoutes
                     throw new NumberWireException("Use distinct whole-segment path template parameters");
                 names.Add(match.Groups[1].Value); segments[index] = null;
             }
-            else if (segment is "." or ".." || segment.Any(character =>
-                !(character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9') && !"-._~!$&'()*+,;=:@".Contains(character)))
-                throw new NumberWireException("Application paths require unescaped ASCII segments without traversal");
+            else
+            {
+                // Split before decoding. Invalid escapes and double encodings leave a forbidden '%'.
+                var literal = Uri.UnescapeDataString(segment);
+                if (literal is "." or ".." || !Literal.IsMatch(literal))
+                    throw new NumberWireException("Invalid application path segment");
+                segments[index] = literal;
+            }
         }
         return (segments, names);
     }

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -22,16 +23,21 @@ public sealed class ScalarTests : IDisposable
     public async Task Scalar_uses_local_asset_and_pathbase_and_keeps_original_ui(string prefix, string pathBase)
     {
         using var server = Start(prefix, pathBase, false);
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         var route = pathBase + (prefix.Length > 0 ? "/" + prefix : "") + "/resources/scalar";
         var redirect = await client.GetAsync(route);
         Assert.Equal(route + "/", redirect.Headers.Location?.OriginalString);
         using var page = await client.GetAsync(route + "/");
         var html = await page.Content.ReadAsStringAsync();
         Assert.Contains("src=\"scalar.js\"", html);
+        Assert.Contains("href=\"scalar-mobile.css\"", html);
+        using var style = await client.GetAsync(route + "/scalar-mobile.css");
+        Assert.Equal("text/css", style.Content.Headers.ContentType?.MediaType);
+        Assert.Contains(".scalar-client--open", await style.Content.ReadAsStringAsync());
         Assert.Contains("<script>Scalar.createApiReference('#app',", html);
         Assert.DoesNotContain("scalar-init.js", html);
         Assert.DoesNotContain("data-scalar-config", html);
+        Assert.DoesNotContain("授权说明", html);
         Assert.DoesNotContain("csp-nonce", html);
         Assert.False(page.Headers.Contains("Content-Security-Policy"));
         Assert.Contains(pathBase + "/openapi/v1.json", html);
@@ -54,11 +60,12 @@ public sealed class ScalarTests : IDisposable
     {
         using var server = Start(prefix, pathBase, true,
             csp: mode.HasValue ? new SwaggerContentSecurityPolicyOptions { Mode = mode.Value } : null);
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         var ui = pathBase + (prefix.Length > 0 ? "/" + prefix : "");
         var suffixes = mode.HasValue
             ? new[] { "/resources/scalar/", "/resources/scalar/scalar.js", "/resources/scalar/scalar-init.js" }
             : new[] { "/resources/scalar/", "/resources/scalar/scalar.js" };
+        suffixes = suffixes.Append("/resources/scalar/authorization-help.css").Append("/resources/scalar/scalar-mobile.css").ToArray();
         foreach (var suffix in suffixes)
         {
             using var response = await client.GetAsync(ui + suffix);
@@ -74,6 +81,14 @@ public sealed class ScalarTests : IDisposable
             request.Headers.Add("Cookie", authCookie);
             using var response = await client.SendAsync(request);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            if (suffix.EndsWith("/"))
+            {
+                var page = await response.Content.ReadAsStringAsync();
+                Assert.Contains("授权说明", page);
+                Assert.Contains("Test Request", page);
+                Assert.DoesNotContain("调试", page);
+                Assert.Contains("authorization-help.css", page);
+            }
             Assert.True(response.Headers.CacheControl?.NoStore);
             Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
         }
@@ -88,7 +103,7 @@ public sealed class ScalarTests : IDisposable
         string prefix, string pathBase, SwaggerContentSecurityPolicyMode mode)
     {
         using var server = Start(prefix, pathBase, false, csp: new SwaggerContentSecurityPolicyOptions { Mode = mode });
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         var route = pathBase + (prefix.Length > 0 ? "/" + prefix : "") + "/resources/scalar/";
         using var page = await client.GetAsync(route);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
@@ -141,7 +156,7 @@ public sealed class ScalarTests : IDisposable
                 return context.DefaultPolicy;
             }
         });
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         string previousNonce = null;
         for (var attempt = 0; attempt < 2; attempt++)
         {
@@ -174,7 +189,7 @@ public sealed class ScalarTests : IDisposable
         const string projectName = "</title><script>alert('title')</script><img src=x onerror=alert(1)>";
         using var server = Start("docs", "", false, document,
             new SwaggerContentSecurityPolicyOptions { Mode = mode }, projectName);
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         var html = await client.GetStringAsync("/docs/resources/scalar/");
         using var configuration = JsonDocument.Parse(ReadAttribute(html, "data-scalar-config"));
         Assert.Equal(document, configuration.RootElement.GetProperty("url").GetString());
@@ -199,7 +214,7 @@ public sealed class ScalarTests : IDisposable
                 return hostPolicy;
             }
         });
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         using var response = await client.GetAsync("/docs/resources/scalar/");
         Assert.Equal(SwaggerContentSecurityPolicyPage.Scalar, selectedPage);
         Assert.Equal(hostPolicy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
@@ -213,7 +228,7 @@ public sealed class ScalarTests : IDisposable
     public async Task Scalar_initializer_only_allows_get(string prefix, string pathBase, SwaggerContentSecurityPolicyMode mode)
     {
         using var server = Start(prefix, pathBase, false, csp: new SwaggerContentSecurityPolicyOptions { Mode = mode });
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         var route = pathBase + (prefix.Length > 0 ? "/" + prefix : "") + "/resources/scalar/scalar-init.js";
         foreach (var method in new[] { HttpMethod.Post, HttpMethod.Put, HttpMethod.Head })
         {
@@ -265,9 +280,9 @@ public sealed class ScalarTests : IDisposable
             .Single(value => value.StartsWith("SWAGGER_AUTH_COOKIE=", StringComparison.Ordinal));
     }
 
-    private TestServer Start(string prefix, string pathBase, bool protect, string document = "/openapi/v1.json",
+    private IHost Start(string prefix, string pathBase, bool protect, string document = "/openapi/v1.json",
         SwaggerContentSecurityPolicyOptions csp = null, string projectName = "My Api")
-        => new(new WebHostBuilder().ConfigureServices(services =>
+        => new HostBuilder().ConfigureWebHost(web => web.UseTestServer().ConfigureServices(services =>
         {
             services.AddControllers();
             services.AddSwaggerEx(options =>
@@ -282,5 +297,5 @@ public sealed class ScalarTests : IDisposable
         {
             if (pathBase.Length > 0) app.UsePathBase(pathBase);
             app.UseSwaggerExWithScalar(_script, document);
-        }));
+        })).Start();
 }

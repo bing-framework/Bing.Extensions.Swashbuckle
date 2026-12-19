@@ -59,6 +59,9 @@ public static partial class Extensions
         if (configure != null) services.Configure(configure);
         services.TryAddSingleton<SwaggerDocumentCache>();
         services.TryAddSingleton<ISwaggerDocumentCache>(provider => provider.GetRequiredService<SwaggerDocumentCache>());
+#if NET6_0_OR_GREATER
+        services.TryAddSingleton(provider => new SwaggerCacheInvalidator(provider.GetRequiredService<SwaggerDocumentCache>()));
+#endif
         services.TryAddTransient<CachingSwaggerProvider>();
         services.Replace(ServiceDescriptor.Transient<ISwaggerProvider>(provider => provider.GetRequiredService<CachingSwaggerProvider>()));
         services.Replace(ServiceDescriptor.Transient<IAsyncSwaggerProvider>(provider => provider.GetRequiredService<CachingSwaggerProvider>()));

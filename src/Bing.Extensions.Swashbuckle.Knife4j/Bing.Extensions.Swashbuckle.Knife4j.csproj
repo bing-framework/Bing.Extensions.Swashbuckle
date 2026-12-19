@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../common.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Description>Optional self-hosted Knife4j UI for Bing Swagger.</Description>
+    <DocumentationFile>$(MSBuildProjectDirectory)/obj/$(Configuration)/$(TargetFramework)/$(AssemblyName).xml</DocumentationFile>
+    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Shared/AuthorizationHelp.cs" Link="AuthorizationHelp.cs" />
+    <EmbeddedResource Include="../Shared/authorization-help.*" LogicalName="Bing.Swashbuckle.%(Filename)%(Extension)" />
+    <None Include="../../docs/knife4j.md" Pack="true" PackagePath="README.md" />
+    <ProjectReference Include="../Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj" />
+    <EmbeddedResource Include="Resources/knife4j-host.*" LogicalName="Knife4j.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

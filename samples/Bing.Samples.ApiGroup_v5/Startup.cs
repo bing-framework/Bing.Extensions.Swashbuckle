@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Bing.Samples.Common;
@@ -6,13 +6,11 @@ using Bing.Swashbuckle;
 using Bing.Swashbuckle.Filters.Schemas;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.PlatformAbstractions;
 using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
-using Newtonsoft.Json.Serialization;
 
 namespace Bing.Samples.ApiGroup
 {
@@ -39,7 +37,7 @@ namespace Bing.Samples.ApiGroup
         /// 配置服务
         /// </summary>
         /// <param name="services">服务集合</param>
-        public IServiceProvider ConfigureServices(IServiceCollection services)
+        public void ConfigureServices(IServiceCollection services)
         {
             // 配置跨域
             services.AddCors();
@@ -52,7 +50,7 @@ namespace Bing.Samples.ApiGroup
                 o.AddSwaggerGenAction = config =>
                 {
                     var basePath = AppContext.BaseDirectory;
-                    var xmlPath = Path.Combine(basePath, "Bing.Samples.ApiGroup.xml");
+                    var xmlPath = Path.Combine(basePath, "Bing.Samples.ApiGroup_v5.xml");
                     config.IncludeXmlComments(xmlPath, true);
 
                     config.AddSecurityDefinition("oauth2", new OpenApiSecurityScheme()
@@ -96,26 +94,25 @@ namespace Bing.Samples.ApiGroup
                     config.EnableDefaultValue();
                 };
             });
-            
-            return services.BuildServiceProvider();
+            services.AddControllers();
         }
 
         /// <summary>
         /// 配置请求管道
         /// </summary>
-        public void Configure(IApplicationBuilder app, IHostingEnvironment env)
+        public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
             if (env.IsDevelopment())
             {
                 app.UseDeveloperExceptionPage();
             }
+            app.UseRouting();
             app.UseCors(builder =>
             {
                 builder
                     .AllowAnyOrigin()
                     .AllowAnyHeader()
-                    .AllowAnyMethod()
-                    .AllowCredentials();
+                    .AllowAnyMethod();
             });
             app.UseSwaggerEx(o =>
             {
@@ -129,10 +126,10 @@ namespace Bing.Samples.ApiGroup
                     config.UseDefaultSwaggerUI();
                 };
             });
-            app.UseMvc(routes =>
+            app.UseEndpoints(routes =>
             {
-                routes.MapRoute("areaRoute", "{area:exists}/{controller}/{action=Index}/{id?}");
-                routes.MapRoute("default", "{controller=Home}/{action=Index}/{id?}");
+                routes.MapControllerRoute("areaRoute", "{area:exists}/{controller}/{action=Index}/{id?}");
+                routes.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
             });
         }
 

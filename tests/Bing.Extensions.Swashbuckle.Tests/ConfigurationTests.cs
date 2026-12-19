@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -131,8 +132,8 @@ public class ConfigurationTests
     {
         using var one = Start("first", "docs-a", "first-prefix");
         using var two = Start("second", "docs-b", "second-prefix");
-        using var clientOne = one.CreateClient();
-        using var clientTwo = two.CreateClient();
+        using var clientOne = one.GetTestClient();
+        using var clientTwo = two.GetTestClient();
         var htmlOne = await clientOne.GetStringAsync("/docs-a/index.html");
         var htmlTwo = await clientTwo.GetStringAsync("/docs-b/index.html");
         Assert.Contains("first", htmlOne);
@@ -184,7 +185,7 @@ public class ConfigurationTests
         Assert.Contains("1", repository.Schemas[nameof(TestEnum)].Description);
     }
 
-    private static TestServer Start(string name, string prefix, string enumPrefix) => new(new WebHostBuilder()
+    private static IHost Start(string name, string prefix, string enumPrefix) => new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
         .ConfigureServices(services =>
         {
             services.AddControllers().AddApplicationPart(typeof(AuthorizationTestController).Assembly);
@@ -200,7 +201,7 @@ public class ConfigurationTests
             // 在 UI 初始化前生成文档，回归旧版依赖全局 UI 配置的问题。
             app.ApplicationServices.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
             app.UseSwaggerEx();
-        }));
+        })).Start();
 
     public enum TestEnum { One = 1 }
 }

@@ -56,6 +56,10 @@ public sealed class SwaggerAggregationCatalog : ISwaggerDocumentAggregator, ISwa
     /// </summary>
     public SwaggerAggregationCatalogSnapshot Update(Action<SwaggerAggregationOptions> configure,
         Action<SwaggerMergeOptions>? configureMerge = null, long? expectedRevision = null)
+        => Publish(configure, configureMerge, expectedRevision, CancellationToken.None);
+
+    internal SwaggerAggregationCatalogSnapshot Publish(Action<SwaggerAggregationOptions> configure,
+        Action<SwaggerMergeOptions>? configureMerge, long? expectedRevision, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configure);
         long expected;
@@ -83,6 +87,7 @@ public sealed class SwaggerAggregationCatalog : ISwaggerDocumentAggregator, ISwa
         {
             ThrowIfDisposed();
             CheckRevision(expected);
+            cancellationToken.ThrowIfCancellationRequested();
             var next = CreateSnapshot(checked(expected + 1), configuration, merge);
             previous = _current;
             previous.Retired = true;

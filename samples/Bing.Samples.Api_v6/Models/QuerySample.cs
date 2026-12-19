@@ -24,7 +24,7 @@ namespace Bing.Samples.Api.Models
         /// 密码
         /// </summary>
         [SwaggerIgnoreProperty]
-        public string Password { get; set; }
+        public string? Password { get; set; }
 
         /// <summary>
         /// 性别

@@ -222,7 +222,7 @@ def discover(document: dict) -> tuple[dict[str, dict], list[tuple[str, str]]]:
     return schemas, holders
 
 
-def project(document: object, mapping: object) -> tuple[dict, dict]:
+def project(document: object, mapping: object, *, compose_objects=None) -> tuple[dict, dict]:
     if not isinstance(document, dict) or not re.fullmatch(r"3\.0\.\d+", str(document.get("openapi", ""))):
         fail("Only OpenAPI 3.0.x JSON documents are supported")
     if not isinstance(mapping, dict) or set(mapping) != {"version", "selections"} or type(mapping["version"]) is not int or mapping["version"] != 1:
@@ -244,6 +244,9 @@ def project(document: object, mapping: object) -> tuple[dict, dict]:
         suffix = parts[3:]
         while suffix:
             if suffix[0] == "properties" and len(suffix) >= 2:
+                suffix = suffix[2:]
+            elif (compose_objects and suffix[0] in {"allOf", "oneOf", "anyOf"} and len(suffix) >= 2
+                  and re.fullmatch(r"0|[1-9][0-9]*", suffix[1])):
                 suffix = suffix[2:]
             elif suffix[0] in {"items", "additionalProperties"}:
                 suffix = suffix[1:]
@@ -319,9 +322,13 @@ def project(document: object, mapping: object) -> tuple[dict, dict]:
             if parent not in affected:
                 affected.add(parent)
                 pending.append(parent)
+    # Only the number-wire adapter supplies a compiler for composed objects.
+    layouts = compose_objects(schemas, affected, output, selected) if compose_objects else {}
     for path in affected - set(selected):
         schema = schemas[path]
         unsupported = set(schema) - CONTAINER_KEYS - {key for key in schema if key.startswith("x-")}
+        if path in layouts:
+            unsupported -= {"allOf", "oneOf", "anyOf", "discriminator"}
         if unsupported:
             fail(f"Affected schema {path} has unsupported keywords {sorted(unsupported)}; flatten/author its string wire schema explicitly")
         if "$ref" in schema and set(schema) != {"$ref"}:
@@ -343,12 +350,26 @@ def project(document: object, mapping: object) -> tuple[dict, dict]:
             if schema.get("nullable") is True:
                 return None
             fail(f"Non-nullable affected example is null at {at}")
-        if schema.get("type") == "object" or "properties" in schema or "additionalProperties" in schema:
+        if "numericAlternative" in layouts.get(path, {}):
+            return convert(layouts[path]["numericAlternative"], value, at, depth + 1)
+        if path in layouts or schema.get("type") == "object" or "properties" in schema or "additionalProperties" in schema:
             if not isinstance(value, dict):
                 fail(f"Expected an object example at {at}")
             result = copy.deepcopy(value)
+            layout = layouts.get(path, {})
+            properties = layout.get("properties", {})
+            if "discriminator" in layout:
+                dispatch = layout["discriminator"]
+                label = value.get(dispatch["propertyName"])
+                if not isinstance(label, str) or label not in dispatch["mapping"]:
+                    fail(f"Missing or unknown discriminator at {at}")
+                properties = dispatch["mapping"][label]["properties"]
+                if (value.keys() & layout["properties"].keys()) - properties.keys():
+                    fail(f"Example contains inactive branch fields at {at}")
             for key, entry in value.items():
-                if key in schema.get("properties", {}):
+                if key in properties:
+                    result[key] = convert(properties[key], entry, child(at, key), depth + 1)
+                elif key in schema.get("properties", {}):
                     result[key] = convert(child(child(path, "properties"), key), entry, child(at, key), depth + 1)
                 elif isinstance(schema.get("additionalProperties"), dict):
                     result[key] = convert(child(path, "additionalProperties"), entry, child(at, key), depth + 1)
@@ -389,6 +410,8 @@ def project(document: object, mapping: object) -> tuple[dict, dict]:
               "affectedSchemaPointers": sorted(affected),
               "referenceImpacts": [ref for ref in references if ref["target"] in affected],
               "boundary": "Patterns enforce lexical form/enum membership; host validation must enforce numeric bounds, scale and multipleOf."}
+    if layouts:
+        report["objectLayouts"] = layouts
     return output, report
 
 

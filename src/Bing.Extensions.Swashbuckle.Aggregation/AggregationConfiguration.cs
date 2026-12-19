@@ -23,13 +23,8 @@ internal sealed class AggregationConfiguration
         var services = new Dictionary<string, RemoteDocument>(StringComparer.Ordinal);
         foreach (var item in options.Services)
         {
-            if (string.IsNullOrEmpty(item.Key) || item.Key.Length > 64 ||
-                item.Key.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '-' && character != '_'))
-                throw new ArgumentException("Aggregation service IDs must contain 1-64 ASCII letters, digits, hyphens or underscores.", nameof(options));
-            var uri = item.Value?.DocumentUri;
-            if (uri == null || !uri.IsAbsoluteUri || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
-                uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
-                throw new ArgumentException($"Aggregation service '{item.Key}' requires an absolute HTTP(S) URI without user-info or fragment.", nameof(options));
+            ValidateServiceId(item.Key);
+            var uri = ValidateDocumentUri(item.Key, item.Value?.DocumentUri);
 
             var headers = item.Value!.Headers.ToArray();
             try
@@ -44,6 +39,20 @@ internal sealed class AggregationConfiguration
             services.Add(item.Key, new RemoteDocument(uri, headers));
         }
         Services = services;
+    }
+
+    internal static void ValidateServiceId(string id)
+    {
+        if (string.IsNullOrEmpty(id) || id.Length > 64 || id.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))
+            throw new ArgumentException("Aggregation service IDs must contain 1-64 ASCII letters, digits, hyphens or underscores.", "options");
+    }
+
+    internal static Uri ValidateDocumentUri(string id, Uri? uri)
+    {
+        if (uri == null || !uri.IsAbsoluteUri || uri.Scheme is not ("http" or "https") ||
+            uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
+            throw new ArgumentException($"Aggregation service '{id}' requires an absolute HTTP(S) URI without user-info or fragment.", "options");
+        return uri;
     }
 }
 

@@ -4,7 +4,7 @@ import re
 import xml.etree.ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from reading import BLOCKS, Node, column_weights, row_cells, table_rows, text_content
+from reading import BLOCKS, Node, column_weights, descendants, row_cells, table_rows, text_content
 
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -104,7 +104,8 @@ class Writer:
             num_props = el(props, "numPr")
             el(num_props, "ilvl", {"val": min(numbering[1], 8)})
             el(num_props, "numId", {"val": numbering[0]})
-        el(props, "wordWrap", {"val": 1})
+        # OOXML turns wordWrap off to allow character-level line breaks.
+        el(props, "wordWrap", {"val": 0})
         self.bookmarks(paragraph, self.pending)
         self.pending.clear()
         self.inline(paragraph, values, {"bold": True} if bold else {}, preserve)
@@ -169,6 +170,8 @@ class Writer:
         count = max((sum(cell.attrs.get("colspan", 1) for cell in row_cells(row)) for row in rows), default=0)
         if not count:
             return
+        last_data_row = max((index for index, row in enumerate(rows)
+                             if any(cell.tag == "td" for cell in row_cells(row))), default=-1)
         weights = column_weights(count)
         columns = [round(width * weight / sum(weights)) for weight in weights]
         columns[-1] += width - sum(columns)
@@ -185,14 +188,17 @@ class Writer:
         grid = el(table, "tblGrid")
         for col_width in columns:
             el(grid, "gridCol", {"w": col_width})
-        for row in rows:
+        for row_index, row in enumerate(rows):
             if "id" in row.attrs:
                 self.pending.append(row.attrs["id"])
             cells = row_cells(row)
             is_header = bool(cells) and all(cell.tag == "th" for cell in cells)
+            has_code = any(descendants(row, "pre"))
             tr = el(table, "tr")
             row_props = el(tr, "trPr")
-            el(row_props, "cantSplit")
+            # Code examples can exceed one page; ordinary field rows stay together.
+            if is_header or not has_code:
+                el(row_props, "cantSplit")
             if is_header:
                 el(row_props, "tblHeader")
             column = 0
@@ -207,12 +213,15 @@ class Writer:
                     el(cell_props, "gridSpan", {"val": span})
                 if is_header:
                     el(cell_props, "shd", {"fill": "EAF0F6", "val": "clear"})
-                el(cell_props, "vAlign", {"val": "center"})
+                el(cell_props, "vAlign", {"val": "top" if has_code else "center"})
                 if "id" in cell.attrs:
                     self.pending.append(cell.attrs["id"])
                 self.nodes(tc, cell.children, is_header, width=max(100, cell_width - 170))
                 if len(tc) == 1 or tc[-1].tag != f"{{{W}}}p":
                     self.paragraph(tc)
+                if is_header and row_index < last_data_row:
+                    for paragraph_props in tc.findall(f"{{{W}}}p/{{{W}}}pPr"):
+                        paragraph_props.insert(1, ET.Element(f"{{{W}}}keepNext"))
         self.paragraph(parent, style="TableAfter")
 
     def styles(self):

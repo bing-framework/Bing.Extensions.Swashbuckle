@@ -43,4 +43,30 @@ services.AddSingleton<ISwaggerAuthorizationSessionStore>(provider =>
 
 票据经 Data Protection 加密后存入缓存；随机 256 位会话键。有效期取票据的绝对期限，同时在缓存和读取端检查。`RenewAsync` 不延期也不重新写入，避免退出与并发续期互相竞争导致会话复活。退出删除共享记录，随后各实例拒绝旧 Cookie；已开始处理的请求不会被追溯中断。缓存后端需要满足部署所需的一致性和删除可见性。
 
-本地测试以两个 TestServer、两个存储对象和共享缓存验证跨实例访问/退出；额外覆盖过期记录、篡改记录及应用前缀隔离。测试使用内存实现模拟共享缓存，不把它当成可跨进程部署的 Redis 服务验证。真实身份提供方和缓存集群仍由部署方完成环境验收。
+单元测试以两个 TestServer 和共享内存缓存覆盖跨实例访问、退出、过期、篡改及应用前缀隔离。以下集成测试另用独立进程和真实 Redis。
+
+## Redis 双实例示例
+
+[.NET 10 示例](../samples/Bing.Samples.Api_v10/RedisDocumentation.cs)仅在指定 `Swagger:Redis` 时启用共享票据和[文档失效通知](cache-restoration.md#redis-streams-示例)。离线导出不连接 Redis。Redis 客户端仅由示例引用，不是核心库的依赖。
+
+| 环境变量 | 两个实例使用相同的值 |
+| --- | --- |
+| `Swagger__Redis` | StackExchange.Redis 连接配置，从宿主密钥配置注入 |
+| `Swagger__ApplicationName` | 部署独有的应用名，用于隔离 Data Protection、票据和通知流 |
+| `Swagger__SharedKeys` | 实例共同读写的受保护密钥目录，不能是各容器独立的临时目录 |
+
+在仓库根目录使用 PowerShell 7、.NET 10、Node.js 和**隔离的测试 Redis**。例如 Redis 监听本机 6379 时：
+
+```powershell
+$env:SWAGGER_TEST_REDIS = '127.0.0.1:6379'
+dotnet test tests/RedisHost.Integration -c Release
+npm ci --prefix tests/browser
+Push-Location tests/browser
+npx playwright install chromium
+Pop-Location
+./eng/verify-redis-session.ps1
+```
+
+第一个命令组构建示例并验证通知。脚本用两个独立的 Kestrel 进程、不同回环端口、同一临时应用名和密钥目录运行浏览器测试。A 登录后 B 无需重登；保存的 Cookie 在退出前访问 A/B 文档都应为 200，B 退出后同一份 Cookie 在 A/B 都应为 401。脚本结束后关闭进程并删除临时密钥目录。测试凭据只用于本机示例，不用于部署。
+
+该验证覆盖独立文档账号，不代表真实 OIDC/SSO。目标环境还需核对代理转发、Cookie 域和路径、密钥权限与轮换、集群故障切换后的退出和绝对过期。远程测试入口为 `verify.yml` 的 `redis-host` 作业。

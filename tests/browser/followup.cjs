@@ -117,6 +117,39 @@ fs.mkdirSync(out, { recursive: true });
     await reader.locator('#schema-search').fill('postalCode');
     assert.ok(await reader.locator('[data-schema]:visible').count() > 0);
     assert.equal(await reader.locator('article:visible').count(), 6, 'Model and operation searches are independent');
+    const schemaVisibleBeforeOperationAnchor = await reader.locator('[data-schema]:visible').count();
+    await reader.locator('#search').fill('/api/demo/upload');
+    const visibleOperationId = await reader.locator('article:visible').first().getAttribute('id');
+    const hiddenHref = await reader.evaluate(id =>
+      Array.from(document.querySelectorAll('nav a[href^="#operation-"]')).map(link => link.getAttribute('href'))
+        .find(href => href.slice(1) !== id), visibleOperationId);
+    assert.ok(hiddenHref, 'Operation directory must contain another anchor');
+    const hiddenOperationId = hiddenHref.slice(1);
+    assert.equal(await reader.locator('#' + hiddenOperationId).isVisible(), false, 'Searched-out operation must be hidden');
+    await reader.locator(`nav a[href="${hiddenHref}"]`).click();
+    assert.equal(await reader.locator('#search').inputValue(), '');
+    assert.equal(await reader.locator('#search-count').innerText(), '6 个接口');
+    assert.equal(await reader.locator('#' + hiddenOperationId).isVisible(), true, 'Directory anchor must reveal the operation');
+    assert.equal(await reader.evaluate(() => location.hash), '#' + hiddenOperationId);
+    const anchored = await reader.evaluate(id => ({ top: document.getElementById(id).getBoundingClientRect().top,
+      viewport: innerHeight, scroll: scrollY }), hiddenOperationId);
+    assert.ok(anchored.scroll > 0, 'Native anchor must scroll to the operation');
+    assert.ok(anchored.top >= -2 && anchored.top < anchored.viewport,
+      `Native anchor must position the operation in view (top: ${anchored.top})`);
+    assert.equal(await reader.locator('#schema-search').inputValue(), 'postalCode');
+    assert.equal(await reader.locator('[data-schema]:visible').count(), schemaVisibleBeforeOperationAnchor,
+      'Operation anchor must not change model filtering');
+    await reader.locator('#search').fill('/api/demo');
+    const filteredOperationCount = await reader.locator('article:visible').count();
+    assert.ok(filteredOperationCount > 0 && filteredOperationCount < 6);
+    const visibleHref = await reader.evaluate(() =>
+      Array.from(document.querySelectorAll('nav a[href^="#operation-"]')).map(link => link.getAttribute('href'))
+        .find(href => !document.getElementById(href.slice(1)).hidden));
+    await reader.locator(`nav a[href="${visibleHref}"]`).click();
+    assert.equal(await reader.locator('#search').inputValue(), '/api/demo', 'Visible target must keep the current filter');
+    assert.equal(await reader.locator('#search-count').innerText(), `${filteredOperationCount} 个接口`);
+    await reader.locator('#search').fill('');
+    assert.equal(await reader.locator('article:visible').count(), 6);
     const modelLink = reader.locator('article a[href^="#schema-"]').first();
     const modelId = decodeURIComponent((await modelLink.getAttribute('href')).slice(1));
     await modelLink.click();
@@ -136,7 +169,8 @@ fs.mkdirSync(out, { recursive: true });
     assert.equal((await context.request.get(base + '/docs/resources/scalar/scalar.js', { maxRedirects: 0 })).status(), 302);
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ status: 'PASS', scalar: true, scalarApiStatuses: [401, 200, 401], pathBase,
-      registeredCallbacksWithoutUnsafeEval: true, offlineSearch: true, offlineModelSearchAndLinks: true, errors, external, offlineRequests }, null, 2));
+      registeredCallbacksWithoutUnsafeEval: true, offlineSearch: true, offlineModelSearchAndLinks: true,
+      offlineOperationAnchors: true, errors, external, offlineRequests }, null, 2));
     console.log('FOLLOWUP_BROWSER_PASS');
   } finally {
     if (browser) await browser.close();

@@ -12,10 +12,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $repo 'tests/OptionalModules.PackageConsumer/OptionalModules.PackageConsumer.csproj'
-$ids = @('Bing.Extensions.Swashbuckle', 'Bing.Extensions.Swashbuckle.Scalar', 'Bing.Extensions.Swashbuckle.Aggregation')
+$ids = @('Bing.Extensions.Swashbuckle', 'Bing.Extensions.Swashbuckle.Scalar', 'Bing.Extensions.Swashbuckle.Aggregation', 'Bing.Extensions.Swashbuckle.Knife4j')
 if ($Framework -eq 'net6.0') { $ids = $ids[0..1] }
-$expectedChecks = if ($Framework -eq 'net6.0') { 4 } else { 11 }
-$expectedHttp = if ($Framework -eq 'net6.0') { 3 } else { 9 }
+$expectedChecks = if ($Framework -eq 'net6.0') { 5 } else { 13 }
+$expectedHttp = if ($Framework -eq 'net6.0') { 4 } else { 10 }
 $run = Join-Path ([IO.Path]::GetFullPath($EvidenceDirectory, $repo)) ((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssfffZ') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 $feed = Join-Path $run 'packages'
 $cache = Join-Path $run 'nuget/packages'
@@ -153,6 +153,7 @@ try {
     $null = Invoke-Dotnet 'consumer' @((Join-Path $output 'OptionalModules.PackageConsumer.dll'), '--report', (Join-Path $run 'consumer-result.json'), '--candidate-manifest', (Join-Path $run 'candidate-packages.json')) 30
     $result = Get-Content -Raw -LiteralPath (Join-Path $run 'consumer-result.json') | ConvertFrom-Json
     $httpChecks = @($result.checks | Where-Object { $null -ne $_.statusCode })
+    if ('scalar-mobile-css' -notin $httpChecks.name) { throw 'Consumer did not request the Scalar mobile stylesheet.' }
     if (-not $result.passed -or $result.checks.Count -ne $expectedChecks -or $httpChecks.Count -ne $expectedHttp -or $result.assemblies.Count -ne $ids.Count) { throw 'Consumer report is incomplete.' }
     $status = 'PASS'
     Write-Host "OPTIONAL_PACKAGE_GATE_PASS framework=$Framework version=$PackageVersion checks=$expectedChecks http=$expectedHttp assemblies=$($ids.Count) evidence=$run"

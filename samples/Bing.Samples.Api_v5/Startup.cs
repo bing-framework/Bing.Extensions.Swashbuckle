@@ -7,23 +7,24 @@ using Bing.Samples.Common;
 
 namespace Bing.Samples.Api
 {
+    /// <summary>配置示例服务与请求管道</summary>
     public class Startup
     {
         /// <summary>
-        /// ���÷���
+        /// 配置服务
         /// </summary>
-        /// <param name="services">���񼯺�</param>
+        /// <param name="services">服务集合</param>
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddControllers();
-            #region Swagger��ز���
+            #region Swagger相关操作
 
             services.AddSwaggerEx(o =>
             {
                 StartupConfig.ConfigureServicesByApi(o);
             });
 
-            // ���� JSON.NET
+            // 启用 JSON.NET
             services.AddSwaggerGenNewtonsoftSupport();
 
             #endregion
@@ -41,7 +42,9 @@ namespace Bing.Samples.Api
             });
         }
 
-        // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
+        /// <summary>配置 HTTP 请求管道</summary>
+        /// <param name="app">应用程序生成器</param>
+        /// <param name="env">当前宿主环境</param>
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
             if (env.IsDevelopment())
@@ -53,7 +56,7 @@ namespace Bing.Samples.Api
 
             app.UseAuthorization();
 
-            #region Swagger��ز���
+            #region Swagger相关操作
 
             app.UseSwaggerEx(o =>
             {

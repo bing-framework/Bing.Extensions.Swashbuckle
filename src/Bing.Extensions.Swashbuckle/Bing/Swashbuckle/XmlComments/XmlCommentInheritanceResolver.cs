@@ -271,7 +271,12 @@ internal sealed partial class XmlCommentInheritanceResolver
         private readonly SelectorTerm[] _terms;
 
         public InheritdocSelector(SelectorTerm[] terms) => _terms = terms;
-        public InheritdocSelector(XPathExpression expression) => Expression = expression;
+        public InheritdocSelector(XPathExpression expression, bool absolute)
+        {
+            Expression = expression;
+            IsAbsolute = absolute;
+        }
+        public bool IsAbsolute { get; }
         public XPathExpression Expression { get; }
         public bool IsRootedContent => _terms.Length == 1 && _terms[0].Rooted && _terms[0].Content;
         public bool IsAllContent => _terms.Length == 1 && _terms[0].IsNode;
@@ -327,7 +332,7 @@ internal sealed partial class XmlCommentInheritanceResolver
             (!IsTag(section, "param") || (!string.IsNullOrEmpty(sourceParameterName) &&
                 string.Equals((string)element.Attribute("name"), sourceParameterName, StringComparison.Ordinal))) &&
             (!IsTag(section, "typeparam") || typeParameterNames.Contains((string)element.Attribute("name"), StringComparer.Ordinal))).ToArray();
-        if (selector?.Expression != null && (matchingSections.Length == 1 || StartsWithRootPath(selector.Expression)))
+        if (selector?.Expression != null && (matchingSections.Length == 1 || selector.IsAbsolute))
         {
             // 同一并集的相对分支以来源节为上下文，绝对分支由 XPath 引擎回到隔离后的成员根。
             var context = matchingSections.Length == 1 ? matchingSections[0] : contextRoot;

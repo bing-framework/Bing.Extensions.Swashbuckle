@@ -1,6 +1,6 @@
 # 当前功能状态与 TODO
 
-更新：2026-12-12（Asia/Shanghai）。本索引对应截至 `8d5cdd6` 的代码与验证工具。对照 [功能设计](feature-expansion-proposal.md)、[F07 方案](fluentvalidation-proposal.md) 和 [修复前审查](implementation-review-2026-12-02.md)。
+更新：2026-12-19（Asia/Shanghai）。本索引包含基于 `54f3b64` 工作区的 OPT-01 至 OPT-12、OPT-28、E03-LOCAL、SDK-EXT、D02-EXT、SDK-EXT-31、D02-EXT-31、D02-EXT-FORMAT、D01-EXT-01 至 D01-EXT-09 和 D01-CSP。对照 [功能设计](feature-expansion-proposal.md)、[F07 方案](fluentvalidation-proposal.md) 和 [修复前审查](implementation-review-2026-12-02.md)。
 
 此前已修复 R01–R07，完成 V01、O07–O09。12 月 3 日按以下顺序实施 **O10 → D05 → D03 → D04 → D02 → D06**：异步准备/发布、PDF/Word、可选对象图缓存恢复、独立字符串数值 SDK、显式网关合并、可信租户与权限隔离。见 [阶段验收记录](followup-status-2026-12-03.md) 和 [实施计划](superpowers/plans/2026-12-03-followup-features.md)。O07 CSP 的固定矩阵与 Scalar 样式例外仍见 [原记录](csp-status-2026-12-02.md)。真实契约基线批准、远程 CI 与生产环境接入仍须单独验收。
 
@@ -25,9 +25,9 @@
 | [x] | F08 | JSON/YAML/Markdown/静态 HTML 导出；独立 CLI 增加真正 PDF / DOCX，异步准备与释放 | HTML 只读；PDF 固定 Chromium，DOCX 已用原生 Word 验证；见 [打印说明](print-export.md) |
 | [x] | F09 | 固定 lint/差异工具、正反样本、CI 门禁与报告 | 工具完成；真实兼容结论仍为 `NOT_RUN_NO_BASELINE`，见 A01 |
 | [x] | F10 | C#/TypeScript 客户端生成、命名冲突诊断、multipart 模板、编译和实际 HTTP 消费者；等价数值写法预检 | R07 已关闭；保留完整契约，第三方生成类型限制仍按 D04 单独处理 |
-| [x] | F11 | 独立 net6/net10 Scalar、本地固定资产、PathBase/自定义路由、页面/资产授权、登录/退出及成功业务调试 | 两目标已验证 401→200→401 及 nonce/hash CSP；Knife4j 和其他旧框架仍为后续选择，见 [接入说明](scalar.md) |
+| [x] | F11 | 独立 [Scalar 四目标](scalar.md) 与 [Knife4j net10](knife4j.md)，本地资源、最终前缀、PathBase、登录、调试与退出 | Scalar 已验证四个目标，Nonce/Hash 浏览器证据限 net6 和 net10。Knife4j 4.5.0 已覆盖同应用 OpenAPI 3.0 和三种 CSP 配置 |
 | [x] | F12 | 显式宿主 Scheme/Policy、UI Challenge/文档 401/策略 403、共享票据存储参考实现 | 两实例退出/绝对过期已验证；真实 IdP/Redis 环境单独验收，见 [授权说明](enterprise-authorization.md) |
-| [x] | F13 | 独立 net10 聚合包、固定白名单或可信宿主配置发布；可选 OpenAPI3 JSON 命名空间合并与独立租户入口 | R06 防护不变；见 [合并](aggregation-merge.md)、[租户](tenant-documents.md)、[配置目录](aggregation-catalog.md)，Ocelot/OAS3.1 仍单列 |
+| [x] | F13 | 独立 net10 聚合包、固定白名单或可信宿主配置发布；可选 OpenAPI3 JSON 命名空间合并与独立租户入口 | 见 [合并](aggregation-merge.md)、[租户](tenant-documents.md)、[配置目录](aggregation-catalog.md)，支持 Consul 健康查询和 Ocelot 固定前缀映射 |
 
 ## 缺陷闭环 TODO
 
@@ -44,6 +44,21 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 
 ## 优化和验收补充 TODO
 
+- [x] **OPT-01** [XPath 并集](document-delivery.md)中任一相对分支都要求唯一对应节，不受表达式顺序影响。
+- [x] **OPT-02** 离线 HTML 中的接口目录可恢复被搜索隐藏的目标；目标可见时保留接口筛选，模型筛选独立。
+- [x] **OPT-03** [精确数值 SDK](sdk-number-wire.md)保留无关组合模型，不推断隐藏的方向约束。参与转换的对象见 OPT-08。
+- [x] **OPT-04** [租户失效](tenant-documents.md)只撤销该租户在途与排队任务；全局清空仍针对所有租户。
+- [x] **OPT-05** [缓存指标](cache-restoration.md)支持请求分类、构建和恢复耗时、回退次数、条目与 JSON 字节数。
+- [x] **OPT-06** 普通缓存支持精确键的启动预热、指定刷新和原子替换，不使用准备器快照。
+- [x] **OPT-07** [刷新管理](async-document-building.md)提供周期调度、手动触发、状态快照、失败记录、有限重试和取消。OPT-05 至 OPT-07 为 net6/net10 可选能力，不改变既有默认行为。
+
+- [x] **OPT-08** [组合模型](sdk-number-wire.md#组合对象)支持对象 allOf、字段和必填一致的 oneOf/anyOf、字符串判别字段及内联数字映射。保留原始字段指针，冲突不给出猜测性 DTO。
+- [x] **OPT-09** [路径匹配](sdk-number-wire.md#范围与失败行为)支持 Unicode 和单次 UTF-8 百分号编码。按解码后的段判重、选择固定路径和检查模板交叉。
+- [x] **OPT-10** [数值风险审查](sdk-numeric-review.md)按字段、类别、数值和理由记录处理，增量模式只阻断新增或变化的未处理风险。既有 15 条未自动批准。
+- [x] **OPT-11** [离线导出](document-delivery.md#离线导出)默认完整版，阅读版省略原始操作、模型定义与完整附录，保留媒体示例和模型链接。net6/net10 两版 JSON/YAML 哈希分别相同，桌面和 390px 触屏回归通过。
+- [x] **OPT-12** [打印导出](print-export.md)支持两种预设及长示例行跨页。固定 Chromium 与本机 Word 16.0 实际渲染，120 条示例、65 个中文字段、长类型名、精确数字和续页表头已核对。证据：`artifacts/optimizations-11-12-20261212/`。
+- [x] **OPT-28** [普通缓存精确失效](cache-restoration.md#跨实例失效通知)与[租户、文档、权限分区失效](tenant-documents.md#跨实例失效通知)。宿主负责广播，实例独立处理版本、重复与乱序；两实例序列化传递、在途撤销、发送失败重试及 net6/net10 本地包消费通过。真实消息通道验收归 E03。证据：`artifacts/optimization-28-20261212/`。
+
 - [x] **O01 / CLOSED：单一当前索引。** 本文件统一功能、缺陷、验证和剩余事项；README、设计提案和审查记录链接至此，不覆盖历史证据。
 - [x] **O02 / CLOSED（测量与使用策略）：代表性缓存探针。** 50/500/2000 接口及昂贵过滤器四组测量已完成。简单文档的快照恢复耗时/分配可能更高；昂贵过滤器组直接生成 845.39ms、恢复 91.93ms（20 次总量）。不改变隔离副本语义，也不声称已消除恢复分配。详见 [完整数据及条件](followup-optimizations.md#缓存启用依据o02)。
 - [x] **O03 / CLOSED：离线可读性。** 有效参数表、请求体/响应、模型索引与链接、示例展开、HTML 本地搜索；Markdown 表格转义；断网浏览器和 390px 长模型名布局通过。
@@ -51,7 +66,7 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 - [x] **O05 / CLOSED（无需 unsafe-eval 模式）：预注册 UI 回调。** 可通过注册表引用函数/插件，避免字符串求值；拒绝遗留字符串配置。4 个 Node 用例与真实 CSP 浏览器回归通过。现已与 O07 的 nonce/hash 模式集成。
 - [x] **O06 / CLOSED（生命周期说明）：同步 Provider 约束。** 接口 XML 和使用文档明确 scoped 依赖需可同步释放；示例生成使用确定性数据。未增加无法接入同步 Swagger 管线的伪异步支持。
 - [x] **O07 / CLOSED（固定兼容矩阵）：CSP 接入。** 显式 Nonce / Hash、每响应随机 nonce、可信样式 hash、外部初始化、安全配置载体、宿主策略和 no-store；覆盖登录/退出、Swagger、OAuth 弹窗与 Scalar。独立复核发现的旧 MVC 资源别名授权遗漏已修复。正常流程及三类拦截负例在固定 Chromium 两模式通过；Scalar style 例外和额外 Edge 诊断见 [详细记录](csp-status-2026-12-02.md)。
-- [x] **O08 / CLOSED：可选包消费检查固化。** 正式 consumer 只引用本地 nupkg，隔离缓存/source mapping，比对包、缓存和实际加载 DLL；当前 net6 为 4 项检查（3 HTTP、2 程序集），net10 为 11 项（9 HTTP、3 程序集）。历史哈希篡改负例保留；CI 已接入，远端运行归 E01。
+- [x] **O08 / CLOSED：可选包消费检查固化。** 正式 consumer 只引用本地 nupkg，隔离缓存/source mapping，比对包、缓存和实际加载 DLL；当前 net6 为 4 项检查（3 HTTP、2 程序集），net10 为 12 项（9 HTTP、4 程序集，含 Knife4j 嵌入资源）。历史哈希篡改负例保留；CI 已接入，远端运行归 E01。
 - [x] **O09 / CLOSED：离线引用与模型检索。** HTML/Markdown 本地参数/请求体/响应引用解析；循环/缺失/外部引用保留文本；模型属性表、独立搜索和正确编码的模型链接，断网浏览器验证通过。
 - [x] **DOC-COMPOSITION-01 / CLOSED（只读展示）：组合模型可读性。** HTML/Markdown 展示 allOf/oneOf/anyOf 分支、本地模型链接及直接属性；必填只反映所在分支，设置展开上限并保留原始定义。断网 Chromium 与 Word/PDF 生成范围见 [本轮记录](readable-composition-sdk-dot-status-2026-12-04.md)。
 - [x] **XML-NESTED-01 / CLOSED（限定节）：XML 注释中的嵌套继承。** 支持 `summary`、`param`、`returns` 直接子节点的空继承标记，保留本地文字并按位置映射可反射参数；无法匹配、歧义和循环给出诊断。实际 Swagger 集成与两目标 XML 回归已验证，见 [XML 记录](xml-nested-inheritdoc-status-2026-12-04.md)。
@@ -75,7 +90,7 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 - [x] **D04 / CLOSED（独立新协议）：精确 SDK 字符串契约。** 明确 JSON Pointer 投影、精确元数据/示例、原输入保护、固定生成器，C#/TS 在 net6/net10 共 168 个真实 HTTP 场景通过。现有 number 协议不自动变更；真实业务采用仍需批准。见 [SDK 方案](sdk-numeric-strings.md)。
 - [x] **SDK-NUMBER-02 / CLOSED（原 number 协议）：精确客户端适配。** 显式 schema 映射、内部 string DTO、原始数值 token 双向转换；原服务 OpenAPI 和 HTTP number 不变。读写方向约束与可选 body 已交付，上阶段工具、编解码和真实 HTTP 544 项证据保留。最新支持范围和 C# 生成方法的 body 省略限制见 [接入说明](sdk-number-wire.md)。
 - [x] **SDK-PATH-03 / CLOSED：路径参数扩展。** 整段模板、声明覆盖规则、静态路径优先、歧义与非法值拒绝；工具、两语言 runtime 及 net6/net10 真实 HTTP 验证通过。原阶段记录见 [SDK 扩展记录](sdk-extension-status-2026-12-04.md)，最新值范围见下项。
-- [x] **SDK-DOT-05 / CLOSED：单段参数支持英文句点。** 投影器和 C#/TypeScript 路由器统一接受非空 `[A-Za-z0-9._~-]+`，拒绝整个值为 `.`/`..` 的可观察点段；重叠模板检查与静态路径优先同步验证。Unicode/编码路径仍不支持，值域扩大可能使原模板变为歧义；见 [本轮记录](readable-composition-sdk-dot-status-2026-12-04.md)。
+- [x] **SDK-DOT-05 / CLOSED：单段参数支持英文句点。** 拒绝整个值为 `.`/`..` 的可观察点段；见 [历史记录](readable-composition-sdk-dot-status-2026-12-04.md)。Unicode 和编码路径范围见 OPT-09。
 - [x] **SDK-BROWSER-04 / CLOSED（固定 Chromium）：浏览器精确 SDK。** 同一生成客户端与 adapter 编译 ES2022 模块，以原生 Fetch 调用 net6/net10；36+36 项实际 HTTP 检查、精度/取消/发送前拒绝/响应预算通过，页面异常和外部请求均为零。workflow 已接入，远程执行仍归 E01；见 [本轮记录](sdk-extension-status-2026-12-04.md)。
 - [x] **AGG-DISCOVERY-03 / CLOSED（可信宿主）：动态配置目录。** 完整配置原子替换、版本冲突、旧版本取消和缓存隔离；32 服务、16 在途上限；聚合全套 113 项及独立 nupkg HTTP 消费通过，见 [配置目录](aggregation-catalog.md)。
 - [x] **D02 / CLOSED（固定 JSON 合并）：显式命名空间与网关映射。** 重写标准引用、组件、安全要求、tags、operationId、links 和 discriminator；保留数值和业务示例，冲突/未知引用拒绝，全部成功后返回。见 [合并说明](aggregation-merge.md)。
@@ -83,26 +98,132 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 - [x] **A02 / CLOSED：FV SDK 真实请求验收。** C# net6、C# net10、TypeScript 三个生成客户端实际调用创建、更新、失败验证和文件上传。HTTP 使用业务 Bearer；反射检查继续验证请求/响应隔离。
 - [x] **E02 / CLOSED：.NET 5 运行证据。** 官方 5.0.17 runtime 隔离安装在任务 artifacts；核心包和 FV11 适配包消费者实际运行通过，无机器全局运行时修改。
 
+- [x] **E03-LOCAL / E01-JOB** [Redis 双进程登录与退出](enterprise-authorization.md#redis-双实例示例)、[Redis Streams 失效通知和断线补读](cache-restoration.md#redis-streams-示例)及独立 `redis-host` 工作流作业。Redis 7.4.7 单机集成 7/7；Chromium 跨进程退出前后 Cookie 回放为 200/401；未配置 Redis 的 Session、Local 通过；解决方案 1879/1879。证据：`artifacts/e03-redis-20261212/`。
+
+- [x] **SDK-EXT / CLOSED（OpenAPI 3.0.x，三引擎）** [精确数值 SDK](sdk-number-wire.md#组合对象)支持按必填字符串标签选择不同的 `oneOf` / `anyOf` 字段及约束，同构文档保留 v1。C# 和 TypeScript 覆盖正常响应与声明的 400，Chromium、Firefox、WebKit 已分别调用 net6/net10。远程作业归 E01。
+
+- [x] **D02-EXT / CLOSED（发现与前缀适配）** [Consul 与 Ocelot](aggregation-catalog.md#consul-发现与-ocelot-路由) 通过显式宿主调用发布。仅允许预先配置的完整 URI，按宿主优先级选择健康实例；版本冲突、刷新失败及取消均不替换现有配置。网关导入仅限单一同名尾占位符的固定前缀规则。
+
+- [x] **SDK-EXT-31 / CLOSED（number-wire 的 OpenAPI 3.1 子集）** [精确 SDK 输入](sdk-number-wire.md#openapi-31)支持可空类型数组、显式 null 分支、数字与判别标签常量、精确开区间和本地引用注解。保留原始指针和文档哈希，不改变服务端 number 协议。两套输入均完成双目标和三引擎回归。
+
+- [x] **D02-EXT-31 / CLOSED（OpenAPI 3.1 JSON）** [独立读取](aggregation.md)保留原始字节，[同系列合并](aggregation-merge.md#openapi-31)保留可空类型、布尔 Schema、精确数字和引用同级约束。跨服务引用按白名单重写；3.0 与 3.1 混用时整次拒绝。
+
+- [x] **D02-EXT-FORMAT-01 / CLOSED** [YAML 输入](aggregation-merge.md#yaml-输入)覆盖 3.0、3.1，保留精确数字、字符串及有界别名，兼容块式与流式映射。
+- [x] **D02-EXT-FORMAT-02 / CLOSED** [Swagger 2.0 转换](aggregation-merge.md#swagger-20-转换)支持常用 JSON/YAML 文档与 3.0 合并，迁移参数、内联请求体、响应、头、引用和安全方案。独立入口继续保留原文。
+
 ## 尚未完成 / 外部 TODO
 
 - [ ] **A01 / BLOCKED_APPROVAL：真实 API 契约基线批准。** 当前示例生成的六份 JSON/YAML 及阅读文件位于 `artifacts/followup-closure/openapi`，lint 六份通过；候选哈希和 `approved:false` 记录于 `baseline-candidate.json`。这只是可评审的示例候选，不能代替业务 API 所有者的基线确认。未创建或覆盖 `contracts/baseline`。
-- [ ] **E01 / BLOCKED_EXTERNAL：当前工作区的远程 CI。** 已接入 FV SDK HTTP/浏览器/数值预检与 Scalar/Aggregation 测试、打包、审计作业；尚未推送和执行 GitHub Actions，不将本地 PASS 当作远程证据。
-- [ ] **E03 / BLOCKED_EXTERNAL（部署验收）：真实 SSO 和共享缓存环境。** 需在目标 IdP、反向代理、Cookie 域/路径、共享 Data Protection 密钥与 Redis 集群上验证接入和删除一致性。本地测试只证明宿主模式和存储契约，不证明未连接的生产设施。
+- [ ] **E01 / BLOCKED_EXTERNAL：当前工作区的远程 CI。** 已接入 FV SDK HTTP/浏览器/数值预检与 Scalar/Knife4j/Aggregation 测试、打包、审计作业；尚未推送和执行 GitHub Actions，不将本地 PASS 当作远程证据。
+- [ ] **E03 / BLOCKED_EXTERNAL（部署验收）：真实 SSO 和共享缓存环境。** 需在目标 IdP、反向代理、Cookie 域/路径、共享 Data Protection 密钥与 Redis 集群上验证接入、过期、故障切换和删除一致性。本地真实 Redis 单机与双进程证据不替代此项。
 
 ## 保留的功能边界和后续选择
 
-- [ ] **D01-EXT / DEFERRED：Knife4j、Scalar net5/netcoreapp3.1 及 Token 插件复用。** net6/net10 已完成；原生 API 授权与文档 Cookie 分离，现有 Swagger UI 插件不自动迁移。建议先定义各 UI 的鉴权适配层和可支持的依赖版本，再逐目标验证登录、登出、Token 注入及路径前缀，避免隐式改变 Cookie 安全边界。
-- [ ] **D02-EXT / DEFERRED：Ocelot/Consul 专用发现适配、OpenAPI 3.1 和合并时格式转换。** OpenAPI3.0 JSON 合并及宿主配置发布协议已交付；模型升级与转换需要单独兼容范围，不静默升级依赖。建议为发现源增加显式启用的适配器并复用地址校验；先列出 3.1 与格式转换的语义支持表，无法无损表示时明确报错，再补跨服务引用和格式回归。
+- [x] **D01-EXT-01** 完成 [Knife4j net10 接入](knife4j.md)。官方 4.5.0 本地资源和导航复用文档管线，真实浏览器覆盖登录、接口详情、调试地址、窄屏布局和退出。桌面与移动端已按 Knife4j 官方布局和项目规范通过视觉验收。
+- [x] **D01-CSP** Knife4j 4.5.0 提供显式策略工厂。关闭 CSP、Nonce、Hash 三组真实 Chromium 流程均通过，未记录强制策略违规。测试范围和配置见 [接入说明](knife4j.md)。
+- [x] **D01-EXT-02** Scalar 1.86.1 在 netcoreapp3.1、net5、net6 和 net10 各通过 30 项测试。每个目标均覆盖 Off、Nonce、Hash 下的移动端搜索、接口调试和退出。CSP 使用宿主明确启用的 Scalar 样式例外。
+- [x] **D01-EXT-03** [Scalar](scalar.md) 和 [Knife4j](knife4j.md) 在内置登录导航提供静态授权说明。文档登录与业务授权分开，凭据由各 UI 自行管理，不自动同步。说明窗口使用原生 HTML 对话框与按钮命令，已验证 Chromium。
+- [x] **D01-EXT-04** Knife4j 可按 Swagger UI 的本地分组切换文档。覆盖根路径、嵌套前缀、PathBase、手动端点、切换后调试及两份文档退出后的访问状态。
+- [x] **D01-EXT-05** Knife4j 4.5.0 修正响应表中可空和联合类型的连写。3.0 与 3.0/3.1 混合分组分别通过 Off、Nonce、Hash 三组 Chromium 流程。共 21 项测试通过。样本和边界见 [Knife4j 说明](knife4j.md)。
+- [x] **D01-EXT-06** [Knife4j](knife4j.md) 3.1 请求表统一显示联合类型，验证组合模型、二维数组和 POST 编辑后的请求与响应。Off、Nonce、Hash 均通过，共 23 项。
+- [x] **D01-EXT-07** [Scalar](scalar.md) 验证移动端窄屏长请求头、80 条响应滚动及桌面深色调试。四个目标框架各 30 项通过，包含三种 CSP 配置。
+- [x] **D01-EXT-08** Knife4j 文档与调试初值采用 application/json 显式 example。已验证二维数组、组合分支、切换标签保留修改及实际 POST。未提供示例时保留原生行为。
+- [x] **D01-EXT-09** 修正 Knife4j 响应媒体类型和 Scalar 移动端请求头遮挡。已验证浅色和深色系统偏好下的三种 CSP 配置。Knife4j 沿用官方布局，未新增主题。
+- [ ] **D02-DEPLOY / DEFERRED** 在目标环境验证真实 Consul 集群和 Ocelot 转发。现有测试使用本地 HTTP 服务和网关配置。
 - [ ] **D03-PROD / BLOCKED_EXTERNAL：真实业务文档的生产性能评估。** 对象图候选已可用，但本轮合成探针不能批准目标系统的常驻内存、延迟或容量阈值。
 - [ ] **D04-ADOPT / BLOCKED_APPROVAL：真实接口采用新的字符串 wire 协议。** 需业务所有者选择字段/版本并同步服务端实现；独立 number-wire 客户端已交付，不依赖字符串协议采用决策。
-- [ ] **SDK-EXT / DEFERRED：更广的 SDK schema、编码路径和浏览器矩阵。** 普通整段路径参数与固定 Chromium 已完成；composition/OAS3.1、Unicode/编码参数及 Firefox/Safari 需要单独扩展契约与测试矩阵。建议先定义 schema 组合、路径编码和不支持情形的生成契约，再分别增加 C#/TypeScript HTTP 及真实浏览器兼容测试，避免静默生成不完整客户端。
+- [ ] **SDK-SAFARI / DEFERRED：Safari 真机。** 需要单独的 macOS/iOS 环境，不能用 Playwright WebKit 的结果替代。普通多类型联合和自定义 JSON Schema 方言不纳入本次 SDK 的兼容范围。
 - **ACCEPTED_LIMITATION：** FV 是静态请求投影，不运行业务验证/谓词/条件工厂；宿主负责实际校验。Examples/FV 同步过滤器要求可同步释放的依赖。
-- **ACCEPTED_LIMITATION：** 独立聚合支持 UTF-8 Swagger2/OpenAPI3.0 JSON/YAML；前置结构预算与有界同步解析保持。合并仅限 OpenAPI3.0 JSON，跨服务引用只重写本次白名单已有文档，不额外加载引用。扩展内引用、顶层 path refs、Reference siblings 和安全地址相对映射需上游显式规范化。
+- **ACCEPTED_LIMITATION** 聚合可读取 UTF-8 JSON/YAML。3.1 与其他系列分开合并。自定义方言、动态引用、webhooks 和 pathItems 仅独立读取。Swagger 2.0 的 formData、共享 body 及需要推断媒体类型的映射需上游处理。详见[格式矩阵](aggregation-merge.md)。
 - **ACCEPTED_LIMITATION：** 离线 HTML 只读；Provider 导出不运行 HTTP PreSerializeFilters，目录输出不承诺事务性。Swagger2 保持现有支持范围；XML 限定语法及不可配置的展开预算见 [接入说明](document-delivery.md)。
 
 以上 DEFERRED 项没有被记为本轮 OPEN_ACTIONABLE，不因外部门禁未完成而自动追加修复循环。
 
+## 2026-12-19 旧示例迁移
+
+Release 全量重建后运行 `node --test tests/samples/mvc.test.cjs`，五个示例的真实 HTTP 测试通过。逐个获取 UI 列出的文档，检查 Swagger 2.0、OpenAPI 3、分组与版本的代表性路径。未使用的分组组合允许为空。
+
+解决方案 29 个项目的 NuGet 直接和传递依赖复查没有报告已知漏洞。重建 0 错误、138 条警告，包含旧目标框架、过时 API、XML 注释及可空性警告。日志位于 `artifacts/sample-migration/`。
+
+### P1 示例启动与契约回归
+
+- [x] .NET 5 分组示例复用 ApiGroup 控制器，修正 XML 文件名、宿主注册、端点路由及跨域配置。Demo、Test、NoGroup 分组均通过文档与接口检查。
+- [x] .NET 6 查询允许省略隐藏的 Password。修改前后 v0.9、v1.0、v2.0、v3.0、v4.0 的 Swagger 路径及模型逐份对比一致。
+- [x] 对 ASP0000、MVC1005、CS8618、CS8625、CS8632 启用严格构建，首次出现 30 个错误，修复后 Release 重建 0 错误、97 条其他警告。Minimal API 定向测试通过 5/5。
+- [x] 扩展 `node --test tests/samples/mvc.test.cjs`，本地 7/7 通过。需先构建 Release，并安装 .NET 5、6、10 的 ASP.NET Core 运行时。独立安装的 .NET 5 可用 `DOTNET5_HOST` 指向其 dotnet 可执行文件。
+- [ ] GitHub Actions 的 `mvc-samples` 作业待远程运行。本地日志见 `artifacts/sample-migration/p1-*.log`。
+
+### P2、P3 测试宿主与示例文档
+
+- [x] 测试宿主迁移至通用宿主，现代框架使用无 ISystemClock 的认证构造函数。保留 .NET 6 旧签名。
+- [x] 补齐 58 条 CS1591 对应的示例说明，验证 .NET 6、10 的 Swagger 文档包含 GET /api/values 中文摘要。
+- [x] Release 重建警告从 97 降到 22。核心 1496 项、Scalar 常规 54 项、Chromium 6 项、MVC HTTP 7 项通过。日志在 `artifacts/sample-migration/`。
+- [ ] 保留旧枚举契约的 10 条 CS0618、默认版本行为的 2 条 AV0016 和旧框架的 10 条 NETSDK1138。未禁用诊断。远程 CI 待验证。
+
+### 2026-12-19 枚举、默认版本与消费端复验
+
+- [x] F03 自定义转换器输出的等价 JSON 字符串按解码值去重，保留大小写与首次出现顺序。旧解析器可指定枚举子集及顺序，继续支持 EnumValues。
+- [x] 两个多版本示例的订单接口在省略版本时返回 v1，显式 v2 返回不同数据，未知版本返回 400。移除 MultipleVersion 的默认版本配置后无版本请求返回 400，已恢复配置。
+- [x] 核心 net6.0、net10.0 分别通过 749、751 项，MVC 示例通过 7 项。独立本地包 1.5.4-local.20261219202801 通过五目标编译及 .NET Core 3.1、.NET 5、6、10 运行验证。日志位于 `artifacts/sample-migration/`。
+- [ ] 对照 F01–F13 既有验收记录，保留真实契约批准、远程 CI、SSO、网关部署、生产性能与字符串协议采用等外部门禁。此次未重新执行所有模块。
+
+### 2026-12-19 发布前检查
+
+- [x] 按功能设计核对交付链编号。F08 为构建期导出与离线阅读，F09 为规范检查与破坏性变更检测，F10 为 C# / TypeScript SDK 生成。真实契约基线仍待批准。
+- [x] 可选模块本地 NuGet 消费端通过 net6.0 的 5 项及 net10.0 的 13 项检查，其中共 14 项真实 HTTP 检查。FluentValidation 11.12.0 五目标构建、四个运行时及 12.2.0 的 net10.0 运行均通过。
+- [x] 核心及 FluentValidation 包内容验证通过。README 的 32 处相对链接和 3 处项目路径均存在，未重跑所有命令。
+- [x] 空项目审计结果现按失败处理。3 项回归测试通过，解决方案审计包含 29 个项目，未报告高危或严重漏洞。本轮证据在 `artifacts/delivery-check/`。
+
+### 2026-12-19 本地候选 1.6.0-rc.1
+
+- [x] 五个包统一版本并生成符号包。README 与 CI 按版本选包，避免验证旧文件。升级和打包步骤见[升级指南](upgrade-guide.md)。
+- [x] Release 重建 0 错误、32 条警告。排除性能探针后解决方案通过 1964 项，默认跳过 5 组浏览器用例。单独启用 Chromium 后 Scalar 6 项和 Knife4j 全套 24 项通过，后者含重复的常规测试。
+- [x] 打包测试 4 项通过。核心和 FluentValidation 各通过四个运行时，Scalar 与组合安装通过 18 项检查。记录在 `artifacts/rc-check/`。
+- [ ] 尚未批准正式版本、推送 Git 标签或发布 NuGet 包。远程 CI、真实环境及契约审批沿用下文状态。
+
+### 2026-12-19 发布脚本复核
+
+- [x] 发布前校验五个安装包及对应符号包，发布阶段不再重新打包。候选清单与本次复核前十个文件的 SHA-256 一致。打包相关测试 6/6，契约工具测试 7/7，上传仅使用模拟命令。
+- [ ] 远程分支与本地候选不同，当前候选的远程 CI 尚未验证。仓库缺少已批准的 `contracts/baseline`，尚未完成真实契约比较。
+
+- [x] 后续复核发现同版本旧符号包可能掩盖打包缺失。现先在独立目录核对十个文件，再更新候选目录。打包测试 7/7。重新打包后十个归档的哈希已更新，上一条哈希对比仅适用于当时的候选。与先前消费端留存的五个安装包比对，lib 内容一致，核心和聚合包的 README 有变化。
+
+## 2026-12-19 本地交付复验
+
+本轮在 `54f3b64` 的工作区执行，复用下节的核心库和 UI 验证。仅归档结果，没有发布包。
+
+- [x] F07　FluentValidation 11 在 net6、net10 各通过 63、64 项，12 在 net10 通过 64 项。适配包五目标内容检查通过。11 的 netstandard2.0 消费者只编译，3.1、5、6、10 均运行通过。12 的 net10 消费者运行通过。
+- [x] F10　SDK 生成回归 5 项通过。普通和 FluentValidation 的 C#、TypeScript 客户端均完成 HTTP 验证。重新导出的 FV 文档与输入文件 SHA-256 相同。FV 生成器的 UInt64 边界仍按支持范围单列。数值协议的 OpenAPI 3.0 和 3.1 均通过 Chromium、Firefox、WebKit 验证。
+- [x] F12　隔离 Redis 下，A 登录后 B 可读取文档，B 退出后两端重放均为 401。Redis 通知与恢复测试通过 7 项。
+- [x] F13　聚合测试通过 202 项，未接入真实 Consul 或 Ocelot。
+- [x] Release 解决方案及所含示例构建通过，0 错误，145 条警告。首次缺少还原资产，并行还原遇到 NuGet 初始化错误，使用 `dotnet build Bing.Extensions.Swashbuckle.sln -c Release -m:1` 成功。
+- [x] Api、ApiGroup、MultipleVersion、MultipleVersionWithGroup、NoApiGroup 从 .NET Core 2.2 迁至 .NET 10。保留 Newtonsoft 和已有文档格式，跨域请求不再允许任意来源携带凭据。移除未使用的 PlatformAbstractions，消除旧示例的传递依赖告警。
+
+本地日志及 TRX 在 `artifacts/delivery-1219/`，数值协议结果在 `artifacts/sdk-extension-20261204/delivery1219/{3.0,3.1}/verification.json`。远程 CI、真实部署、业务基线和 Safari 真机仍按外部 TODO 跟踪。
+
+## 2026-12-19 交付核对
+
+- [x] F01–F06 核心过滤器、Minimal API、XML 与授权状态。核心测试 net6 通过 755 项，net10 通过 757 项。授权与契约相关 Node 测试合计 48 项。
+- [x] F08、F09 文档导出与契约检测。Python 导出测试通过 14 项，契约样本计入上述 Node 测试。
+- [x] F02、F11 Knife4j 优先显示显式示例，缺失时取首个内联命名示例。24 项通过，含 Hash 下的命名示例浏览器测试。
+- [x] F11 同一批候选包在 net6、net10 上验证 Scalar 页面、脚本和移动样式的真实 HTTP 响应，消费者分别通过 5 项和 13 项检查。
+- F07、F10 和 F12、F13 沿用上文已有验证记录。本轮没有重新执行全部 SDK、验证适配器和部署测试。证据目录为 `artifacts/closure-1219/`。
+
 ## 本次定向验证
+
+D02-EXT-FORMAT 于 2026-12-15 完成验证。新增 22 项格式测试和 2 项 Kestrel 浏览器用例。Release 解决方案 8 份 TRX 共 1959/1959（含聚合 202/202），无失败、无跳过。四组 Chromium 覆盖 3.0 JSON、3.1 JSON、3.1 YAML、Swagger 2.0 JSON。net10 独立包消费者 11/11，通过服务发现切换到 Swagger 2.0 YAML 后验证引用与大整数。证据见 `artifacts/d02-format-20261215/summary.md`。
+
+D02-EXT-31：聚合项目较前次净增 30 项，Release 解决方案 8 份 TRX 共 1935/1935（含聚合 178/178），无失败或跳过。Kestrel + Chromium 分别验证 3.0 和 3.1 的独立与合并入口，状态码 200/200、401/403，无页面错误或外部请求。独立 net10 本地包消费者 11/11，含 9 次 HTTP 检查；实际聚合程序集与测试候选哈希一致。红绿记录见 `artifacts/d02-ext31-20261213/summary.md`。
+
+SDK-EXT-31：OpenAPI 3.0 和 3.1 两套矩阵分别通过 1479 项检查（各含相同的工具测试 89 项，新增 19 项），另有字符串协议工具 27 项通过。两版 fixture 的 C# 与 TypeScript 生成文件分别具有相同 SHA-256；12 份真实 HTTP 浏览器报告均无页面错误或外部请求。证据见 `artifacts/sdk-extension-20261204/sdk-ext31-20261213/summary.md`。未修改服务端、NuGet 及目标框架，不重跑无关的全解决方案。
+
+D02-EXT：新增 26 项（Consul 13、Ocelot 12、Kestrel 及可选 Chromium 1）。Release 解决方案 8 份 TRX 共 1905/1905，聚合项目 148/148，无跳过。浏览器验证独立和合并入口 200/200、匿名及无权 401/403，无外部请求及页面异常。独立 net10 本地包消费者 11/11，含 9 次 HTTP 校验。使用 Consul Health API 的本地 HTTP 测试服务及 Ocelot JSON 配置，不代表实际集群或网关运行时的验收。证据见 `artifacts/d02-discovery-20261212/summary.md`。
+
+SDK-EXT：本地 number-wire 矩阵 1439 项通过（投影器 70、C# codec 153 × 2、Node codec 199、两目标 HTTP 各 C# 96、Node 114、三引擎各 74）。另有字符串协议 27 项通过。六份浏览器报告均无页面错误或外部请求，均捕获了 400 中的精确小数。证据见 `artifacts/sdk-extension-20261204/sdk-ext-20261212/matrix-03/verification.json` 和 `artifacts/sdk-ext-20261212/summary.md`。本次未改变服务端协议、核心包或目标框架，未重跑无关的整套解决方案。
+
+OPT-08 至 OPT-10 工作区：number-wire 最终矩阵 1074 项通过（投影器 61、C# codec 146 × 2、Node codec 183、两目标 HTTP 各 C# 91、Node 109、Chromium 69）。另有字符串协议 27 项、数值审查 24 项通过。用上批 net6 与 net10 导出对比，15 条均为 UNCHANGED 且 UNREVIEWED，增量门禁 PASS 不等于风险获批。证据见 `artifacts/sdk-extension-20261204/opt-08-10-20261212-03/verification.json` 和 `artifacts/optimizations-08-10-20261212/summary.md`。本批只改 SDK 工具、样例、测试和文档，没有重跑整套 .NET 解决方案。
+
+OPT-01 至 OPT-07 工作区：核心五目标 Release 重建通过；解决方案 8 份 TRX 共 1858/1858（核心 net6 747、net10 749，聚合 117，Scalar 54，FV 191），无跳过。SDK Python 测试 number-wire 51/51、字符串协议 27/27。两个框架各自生成离线 HTML 并运行 `tests/browser/followup.cjs`，Chromium 目录与搜索回归均通过。证据目录 `artifacts/optimizations-01-07-20261212`。该阶段未重跑完整 SDK HTTP 矩阵、特殊部署矩阵或生产性能评估。
 
 `8d5cdd6`：执行 `python -m unittest discover -s eng/sdk -p test_numeric_boundaries.py`，17/17 通过。针对 FluentValidation 导出的 `openapi-v1.json`，预检报告列出 15 条数值风险（`REVIEW_REQUIRED`），原文档与报告中的 SHA256 一致。该状态提示检查数值表示，不会自动改写契约。工作流 YAML 和 PowerShell 脚本已通过本地语法检查，远程执行仍待 E01。
 

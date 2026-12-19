@@ -10,12 +10,12 @@ namespace Bing.Samples.Api.Models
         /// <summary>
         /// 文件
         /// </summary>
-        public IFormFile File { get; set; }
+        public IFormFile File { get; set; } = null!;
 
         /// <summary>
         /// 第二个文件
         /// </summary>
-        public IFormFile TwoFile { get; set; }
+        public IFormFile TwoFile { get; set; } = null!;
 
         /// <summary>
         /// 名称

@@ -45,7 +45,7 @@ services.AddSwaggerGen(options => options.IncludeXmlCommentsFromAssemblies(xml =
 <inheritdoc xmlns:api="urn:api" select="api:example[@locale='zh']" />
 ```
 
-- 成员级从来源成员根开始。节内相对路径从对应的来源顶层节开始，参数按位置、响应按状态码匹配。绝对路径中的 `/` 指向隔离的成员根，例如 `/summary`。缺少唯一对应节时可使用以绝对路径开头的表达式，括号分组也可用。并集按文档顺序返回，重复节点只取一次。无匹配节点时移除标记。
+- 成员级从来源成员根开始。节内相对路径从对应的来源顶层节开始，参数按位置、响应按状态码匹配。绝对路径中的 `/` 指向隔离的成员根，例如 `/summary`。缺少唯一对应节时，外层并集的每一条分支都必须从根开始，允许括号分组和谓词内部的相对查询。混合绝对和相对分支需要唯一对应节，与分支顺序无关。并集按文档顺序返回，重复节点只取一次。无匹配节点时移除标记。
 - 成员级结果必须是可合并的元素，沿用本地覆盖和参数映射；节内还允许文本、注释及处理指令。标量、属性、命名空间节点和成员根不是合法复制结果。选择器仍限制为 1024 个 UTF-16 代码单元、16 个并集分支，循环和复制预算与默认模式共用。
 - 前缀由继承标记及其祖先的命名空间声明解析，XPath 中无前缀的名称只匹配空命名空间。单独开启 `StrictNamespaceMatching` 后，文档结构、继承指令和参数引用等标准元素仅识别空命名空间；同名的扩展元素不会覆盖标准节。建议先为带命名空间的扩展改用显式前缀，并确认编译器的 `doc/members/member` 未套用默认命名空间，再启用严格模式。两个开关都在注册时取快照。
 
@@ -95,6 +95,10 @@ await app.Services.ExportSwaggerAsync(export =>
 
 也可选 `Json | Yaml`、`Markdown` 或 `Html`。返回值是生成文件的绝对路径列表。文件名使用 `openapi-` 前缀和转义后的文档名，按文档名 Ordinal 排序；拒绝大小写冲突的名称以便跨平台交付。
 
+内容预设与文件格式独立。默认 `SwaggerExportPreset.Full` 包含每个操作和模型的原始定义及完整文档附录。设置 `export.Preset = SwaggerExportPreset.Reading;` 后，HTML 和 Markdown 只输出阅读内容，保留参数、请求体、响应、媒体示例和模型链接。Swagger 2 的响应示例沿用单示例降级规则。全局配置、安全方案和未展开的模型细节请查看完整版或 JSON/YAML。
+
+两种预设生成的 JSON/YAML 相同。阅读版不做脱敏，示例仍可能包含业务数据。两版文件名一致，需同时保留时请分目录导出。
+
 默认导出 OpenAPI 3；`SerializeAsV2=true` 导出 Swagger 2，多示例沿用 Single 规则：优先 `default`，否则按名称 Ordinal 取首项，并通过日志记录省略。UInt64 大整数在 JSON/YAML 中仍为精确数字，枚举扩展及示例都保留。
 
 Swagger 2 没有原生 HTTP Bearer 类型：导出器将它映射成名为 `Authorization` 的 header API Key，并记录说明和日志；客户端需填写完整 `Bearer <token>`。HTTP Basic、Header/Query API Key 与单一 OAuth flow 可直接输出。Cookie API Key、OIDC、其他 HTTP 方案或多个 OAuth flows 无法直接表示，会明确报出文档与方案名称；请用 `TransformDocument` 显式选择兼容方案/单个 flow，或保留 OpenAPI 3。
@@ -107,12 +111,13 @@ Swagger 2 没有原生 HTTP Bearer 类型：导出器将它映射成名为 `Auth
 
 ```powershell
 ./eng/export-documents.ps1 -OutputDirectory artifacts/openapi
+./eng/export-documents.ps1 -OutputDirectory artifacts/reading -Preset Reading
 ./eng/export-documents.ps1 -OutputDirectory artifacts/swagger2 -Swagger2
 ```
 
 脚本构建 .NET 10 示例，导出 Demo、Minimal、NoGroup 的 v1/v2，共六份文档、每份四种格式。示例应用的 `--export-openapi <directory>` 模式使用不监听网络的 `OfflineExportServer`：正常启动宿主以初始化 Minimal API 元数据，然后导出并停止。导出库本身不会启动宿主，也不会为其他应用猜测启动方式。宿主启动的后台服务仍按该宿主自身配置运行。
 
-HTML 是独立只读页面，直接打开文件即可使用；不加载外部 CDN 或网络资源，不保存登录会话和 Token。本地内联脚本用于搜索和模型链接。页面提供接口目录、请求/响应及示例定义、模型和安全声明；不支持 Try it out。Markdown 提供对应的阅读内容，JSON/YAML 用于工具链。Word/PDF 通过独立工具从 HTML 阅读树生成，见 [打印导出](print-export.md)。
+Api_v10 和 FluentValidation 示例均接受 `--export-preset Reading`，省略时为 `Full`。HTML 是独立只读页面，直接打开文件即可使用；不加载外部 CDN 或网络资源，不保存登录会话和 Token。本地内联脚本用于搜索和模型链接，不支持 Try it out。Markdown 提供对应的阅读内容，JSON/YAML 用于工具链。Word/PDF 通过独立工具从 HTML 阅读树生成，见 [打印导出](print-export.md)。
 
 HTML 和 Markdown 会标出 `allOf`、`oneOf`、`anyOf` 的类型、分支及可解析分支的直接属性。本地组件引用提供模型链接；Markdown 模型锚点需阅读器保留内联 HTML。缺失、外部或循环引用保留原文，不发起网络请求。必填标记只反映属性所在分支，不推断合并后的约束。每个模型最多展开 128 个分支及 256 个分支属性，类型摘要亦有深度和节点上限；超过时显示截断提示，完整定义仍可在原始 JSON 中查看。此阅读能力不是 JSON Schema 校验器，也不改变导出的 JSON/YAML。
 

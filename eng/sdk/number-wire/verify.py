@@ -34,7 +34,8 @@ def scope() -> list[Path]:
     folders = [ROOT / "eng/sdk/number-wire"] + [ROOT / ("tests/SdkNumber." + item) for item in ("Tools", "Fixture", "CSharp", "TypeScript", "Browser")]
     paths = [path for folder in folders for path in folder.rglob("*") if path.is_file()
              and not set(path.relative_to(folder).parts).intersection({"bin", "obj", "__pycache__"})]
-    return sorted(paths + [ROOT / 'tests/browser/number-wire.cjs', ROOT / 'tests/browser/package-lock.json'])
+    return sorted(paths + [ROOT / 'eng/sdk/exact-numbers/project.py', ROOT / 'tests/browser/number-wire.cjs',
+                           ROOT / 'tests/browser/package-lock.json'])
 
 
 def port() -> int:
@@ -71,13 +72,16 @@ def serve(tfm: str, output: Path) -> tuple[subprocess.Popen, str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", type=Path, default=ALLOWED / "final")
+    parser.add_argument("--openapi", choices=("3.0", "3.1"), default="3.0", help="OpenAPI input fixture version")
     parser.add_argument("--stage", choices=("codec", "all"), default="all", help="codec runs L0/L1; all also runs real HTTP")
-    parser.add_argument("--browser", action="store_true", help="Also run fixed Chromium against both HTTP fixture targets")
+    parser.add_argument("--browser", nargs="*", choices=("chromium", "firefox", "webkit"),
+                        help="Run browser consumers against both HTTP targets (default: chromium)")
     args = parser.parse_args()
+    engines = [] if args.browser is None else list(dict.fromkeys(args.browser or ["chromium"]))
     output = args.artifacts.resolve()
     if not any(output.is_relative_to(allowed.resolve()) for allowed in EVIDENCE_ROOTS):
         parser.error("Evidence must stay under a declared SDK artifacts directory")
-    if args.browser and args.stage != 'all':
+    if engines and args.stage != 'all':
         parser.error('--browser requires --stage all')
     if output.exists() and any(output.iterdir()):
         parser.error("Use a new empty evidence directory; existing diagnostic evidence is immutable")
@@ -85,8 +89,9 @@ def main() -> int:
     source = ROOT / "tests/SdkNumber.Fixture/numeric.openapi.json"
     mapping = ROOT / "tests/SdkNumber.Fixture/mapping.json"
     vectors = ROOT / "tests/SdkNumber.Tools/codec-vectors.json"
-    manifest: dict = {"status": "RUNNING", "stage": args.stage, "browser": args.browser, "contract": "original-number-wire-client-adapter",
-                      "sourceSha256Before": sha(source), "mappingSha256Before": sha(mapping), "commands": [], "results": [],
+    manifest: dict = {"status": "RUNNING", "stage": args.stage, "browser": bool(engines), "engines": engines,
+                      "contract": "original-number-wire-client-adapter",
+                      "openapi": args.openapi, "mappingSha256Before": sha(mapping), "commands": [], "results": [],
                       "sourceHashes": {name(path): sha(path) for path in scope()},
                       "boundary": "Original OpenAPI and HTTP number tokens remain unchanged. Only the internal DTO generation view uses strings."}
 
@@ -119,11 +124,18 @@ def main() -> int:
         return value
 
     try:
+        if args.openapi == "3.1":
+            source = output / "numeric-3.1.openapi.json"
+            run([sys.executable, "tests/SdkNumber.Tools/fixture31.py", str(source)], "fixture31.log")
+        manifest["sourceSha256Before"] = sha(source)
         tool_log = run([sys.executable, "-m", "unittest", "discover", "-s", "tests/SdkNumber.Tools", "-p", "test_*.py", "-v"], "tool-tests.log")
         manifest["toolTests"] = next(line.strip() for line in tool_log.splitlines() if line.startswith("Ran "))
-        run(["pwsh", "-NoProfile", "-File", str(ROOT / "eng/sdk/number-wire/generate.ps1"), "-ArtifactDirectory", str(output)], "generation.log")
+        run(["pwsh", "-NoProfile", "-File", str(ROOT / "eng/sdk/number-wire/generate.ps1"),
+             "-ArtifactDirectory", str(output), "-InputDocument", str(source)], "generation.log")
         generated = output / "generated"
         plan = output / "number-plan.json"
+        if json.loads(plan.read_bytes())["sourceSha256"] != manifest["sourceSha256Before"]:
+            raise RuntimeError("Generated plan does not match the selected OpenAPI input")
         run(["dotnet", "build", "tests/SdkNumber.CSharp/SdkNumber.CSharp.csproj", "-c", "Release", "--nologo", "-v", "minimal", "-p:GeneratedNumberSdk=" + str(generated / "Client.cs")], "csharp-build.log")
         if args.stage == "all":
             run(["dotnet", "build", "tests/SdkNumber.Fixture/SdkNumber.Fixture.csproj", "-c", "Release", "--nologo", "-v", "minimal"], "fixture-build.log")
@@ -140,7 +152,7 @@ def main() -> int:
             raise RuntimeError("Existing TypeScript 5.9.3 in eng/contract or tests/SdkConsumer.TypeScript is required; dependencies are never installed/upgraded")
         run(["node", str(tsc), "--project", str(output / "tsconfig.json")], "typescript-build.log")
         browser_files = []
-        if args.browser:
+        if engines:
             browser_source = output / 'browser'; browser_source.mkdir()
             (browser_source / 'Program.ts').write_bytes((ROOT / 'tests/SdkNumber.Browser/Program.ts').read_bytes())
             browser_config = {'compilerOptions': {**config['compilerOptions'], 'module': 'ES2022', 'outDir': str(output / 'browser-compiled')},
@@ -170,12 +182,15 @@ def main() -> int:
                     typescript = ts_result(run(["node", str(ts), base, str(plan), str(vectors)], f"typescript-http-{tfm}.log", 60), output / f"typescript-http-{tfm}.json")
                     if csharp["status"] != "PASS": raise RuntimeError("C# HTTP consumer failed")
                     manifest["results"].append({"mode": "http", "fixtureTfm": tfm, "csharpPassed": csharp["passed"], "typescriptPassed": typescript["passed"]})
-                    if args.browser:
-                        run(['node', 'tests/browser/number-wire.cjs', base, tfm, str(output)], f'browser-{tfm}.log', 90)
-                        browser_report = output / f'browser-{tfm}.json'
+                    for engine in engines:
+                        stem = f'browser-{tfm}' + ('' if engine == 'chromium' else '-' + engine)
+                        run(['node', 'tests/browser/number-wire.cjs', base, tfm, str(output), engine], stem + '.log', 90)
+                        browser_report = output / (stem + '.json')
                         browser = json.loads(browser_report.read_bytes())
-                        if browser['status'] != 'PASS': raise RuntimeError('Browser consumer failed')
-                        manifest['results'].append({'mode': 'browser', 'fixtureTfm': tfm, 'typescriptPassed': browser['passed'], 'browser': browser['browser']})
+                        if browser['status'] != 'PASS' or browser['engine'] != engine:
+                            raise RuntimeError(f'{engine} consumer failed')
+                        manifest['results'].append({'mode': 'browser', 'fixtureTfm': tfm, 'engine': engine,
+                                                    'typescriptPassed': browser['passed'], 'browser': browser['browser']})
                         browser_files.append(browser_report)
                 finally:
                     process.terminate()

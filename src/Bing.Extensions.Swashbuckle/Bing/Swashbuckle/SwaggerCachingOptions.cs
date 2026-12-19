@@ -22,4 +22,9 @@ public class SwaggerCachingOptions
 
     /// <summary>恢复策略。对象图候选需要按宿主文档测量时间和常驻内存后显式启用。</summary>
     public SwaggerCacheRestorationMode RestorationMode { get; set; } = SwaggerCacheRestorationMode.Json;
+
+#if NET6_0_OR_GREATER
+    /// <summary>启用 Bing.Swashbuckle.Cache 指标。默认关闭，不记录文档名、主机或租户。</summary>
+    public bool EnableMetrics { get; set; }
+#endif
 }

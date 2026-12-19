@@ -46,6 +46,17 @@ async Task RejectAsync(Func<Task> action, string name)
 }
 async Task CodecAsync()
 {
+    const string change = "/components/schemas/LedgerChange";
+    const string charge = "{\"delta\":\"12345678901234567890.12345678\",\"fee\":\"0.1\",\"kind\":\"charge\"}";
+    const string wire = "{\"delta\":12345678901234567890.12345678,\"fee\":0.1,\"kind\":\"charge\"}";
+    Check(NumberCodec.Rewrite(charge, plan, change, true) == wire, "Select decimal with discriminator last");
+    Check(NumberCodec.Rewrite(wire, plan, change, false) == charge, "Retain exact decimal response");
+    cases.Add("tagged-decimal-roundtrip");
+    Reject(() => NumberCodec.Rewrite("{\"kind\":\"counter\",\"delta\":\"0.1\",\"revision\":\"1\"}", plan, change, true), "tagged-integer-rejects-fraction");
+    Reject(() => NumberCodec.Rewrite("{\"kind\":\"counter\",\"delta\":1}", plan, change, false), "tagged-branch-required");
+    Reject(() => NumberCodec.Rewrite("{\"kind\":\"charge\",\"delta\":1,\"fee\":1,\"revision\":7}", plan, change, false), "tagged-inactive-field");
+    foreach (var raw in new[] { "{}", "{\"kind\":1}", "{\"kind\":\"unknown\"}" })
+        Reject(() => NumberCodec.Rewrite(raw, plan, change, true), "tagged-invalid-discriminator:" + raw);
     const string directional = "/components/schemas/DirectionalPayload";
     Check(NumberCodec.Rewrite("{\"requestOnly\":\"9223372036854775807\",\"responseOnly\":null}", plan, directional, true)
         == "{\"requestOnly\":9223372036854775807}", "Request must omit readOnly, including DTO null placeholders");
@@ -53,6 +64,8 @@ async Task CodecAsync()
     Check(NumberCodec.Rewrite("{\"responseOnly\":18446744073709551615,\"requestOnly\":null}", plan, directional, false)
         == "{\"responseOnly\":\"18446744073709551615\"}", "Response must omit writeOnly");
     cases.Add("directional-writeonly-response-omission");
+    Reject(() => NumberCodec.Rewrite("{\"responseOnly\":18446744073709551614}", plan, directional, false),
+        "response-const-rejects-adjacent-uint64");
     Reject(() => NumberCodec.Rewrite("{}", plan, directional, true), "directional-request-required");
     Reject(() => NumberCodec.Rewrite("{}", plan, directional, false), "directional-response-required");
     foreach (var vector in vectors.RootElement.GetProperty("equivalents").EnumerateArray())
@@ -119,7 +132,9 @@ async Task PathTransportAsync()
     var staticRoute = new { method = "POST", path = "/dispatch/static", requestSchema = (string?)null, responses = new Dictionary<string, string> { ["200"] = directional } };
     var dottedStaticRoute = new { method = "POST", path = "/dispatch/static.v1", requestSchema = (string?)null, responses = new Dictionary<string, string> { ["200"] = directional } };
     // Put the template first so a list-order implementation cannot satisfy static priority.
-    var routed = WithRoutes(template, Route("/dispatch/{id}", "GET", new[] { "id" }), staticRoute, dottedStaticRoute, Route("/literal/a.b", "GET"));
+    var routed = WithRoutes(template, Route("/dispatch/{id}", "GET", new[] { "id" }), staticRoute, dottedStaticRoute,
+        Route("/literal/a.b", "GET"), staticRoute with { path = "/dispatch/订单" }, Route("/literal/caf%C3%A9", "GET"),
+        Route("/literal/{id}", "GET", new[] { "id" }), Route("/literal/", "GET"));
     var inner = new FakeHandler(async (request, token) =>
     {
         if (request.Content is not null) Check(await request.Content.ReadAsStringAsync(token) == "{\"requestOnly\":9223372036854775807}", "Template request numeric wire");
@@ -127,7 +142,7 @@ async Task PathTransportAsync()
     });
     using var http = new HttpClient(new NumberWireHandler(routed, inner));
     StringContent Body() => new("{\"requestOnly\":\"9223372036854775807\"}", Encoding.UTF8, "application/json");
-    foreach (var id in new[] { "42", "slug_Ab-~9", "release.v1", "a..b", ".leading", "trailing.", "..." })
+    foreach (var id in new[] { "42", "slug_Ab-~9", "release.v1", "a..b", ".leading", "trailing.", "...", "%61", "a%2Eb", "中文", "café", "%F0%9F%8C%8D" })
     {
         using var response = await http.PostAsync("http://number.test/dispatch/" + id + "?ordinary=query", Body());
         Check(await response.Content.ReadAsStringAsync() == "{\"responseOnly\":\"18446744073709551615\"}", "Template response numeric adaptation");
@@ -139,6 +154,12 @@ async Task PathTransportAsync()
     using (var response = await http.PostAsync("http://number.test/dispatch/static.v1", null))
         Check(await response.Content.ReadAsStringAsync() == "{\"responseOnly\":\"18446744073709551615\"}", "Dotted static route selected before template");
     cases.Add("path-dotted-static-priority-before-template");
+    using (var response = await http.PostAsync("http://number.test/dispatch/%e8%ae%a2%e5%8d%95", null))
+        Check(await response.Content.ReadAsStringAsync() == "{\"responseOnly\":\"18446744073709551615\"}", "Unicode static priority");
+    using (var response = await http.GetAsync("http://number.test/literal/café")) { }
+    using (var response = await http.GetAsync("http://number.test/literal/")) { }
+    cases.Add("path-trailing-slash-and-template-coexist");
+    cases.Add("path-static-equivalent-utf8-spellings");
     using (var response = await http.GetAsync("http://number.test/dispatch/read")) { }
     using (var response = await http.GetAsync("http://number.test/literal/a.b")) { }
     cases.Add("path-method-dispatch-and-legacy-static-plan");
@@ -148,16 +169,18 @@ async Task PathTransportAsync()
     using (var response = await http.GetAsync(normalized)) { }
     cases.Add("path-pre-normalized-uri-observable-dotted-value");
     var before = inner.Requests;
-    foreach (var suffix in new[] { "", ".", "..", "%61", "%2F", "%2e%2e", "a%2Eb", "a%252Eb", "bad value", "中文", "a/b", "a\\b", "a/../good", "a/./good", "good#fragment", "go\nod", "go\tod" })
+    foreach (var suffix in new[] { "", ".", "..", "%", "%GG", "%2F", "%5C", "%2e%2e", "a%252Eb", "%C0%AF", "%C2%A0", "%00", "%7Bid%7D", "bad value", "a/b", "a\\b", "a/../good", "a/./good", "good#fragment", "go\nod", "go\tod" })
         await RejectAsync(async () => { using var response = await http.PostAsync("http://number.test/dispatch/" + suffix, Body()); }, "path-unsafe-or-missing-segment:" + suffix.Replace("\n", "_").Replace("\t", "_"));
     await RejectAsync(async () => { using var response = await http.PostAsync("http://number.test/prefix/dispatch/id", Body()); }, "path-template-full-path-required");
     await RejectAsync(async () => { using var response = await http.DeleteAsync("http://number.test/dispatch/id"); }, "path-template-method-required");
     await RejectAsync(async () => { using var response = await http.DeleteAsync("http://number.test/dispatch/release.v1"); }, "path-dotted-template-method-required");
     await RejectAsync(async () => { using var response = await http.GetAsync("http://number.test/dispatch/static"); }, "path-static-method-miss-must-not-fall-through");
     await RejectAsync(async () => { using var response = await http.GetAsync("http://number.test/dispatch/static.v1"); }, "path-dotted-static-method-miss-must-not-fall-through");
+    await RejectAsync(async () => { using var response = await http.GetAsync("http://number.test/dispatch/%73tatic"); }, "path-encoded-static-method-miss");
     Check(inner.Requests == before, "Rejected path reached transport"); cases.Add("path-invalid-input-request-count-zero");
     foreach (var pair in new[]
     {
+        new[] { Route("/dispatch/订单"), Route("/dispatch/%E8%AE%A2%E5%8D%95") },
         new[] { Route("/dispatch/{id}", pathParameters: new[] { "id" }), Route("/dispatch/{slug}", pathParameters: new[] { "slug" }) },
         new[] { Route("/{entity}/me", pathParameters: new[] { "entity" }), Route("/books/{id}", pathParameters: new[] { "id" }) },
         new[] { Route("/dispatch/{id}", pathParameters: new[] { "id" }), Route("/dispatch/{slug}", "GET", new[] { "slug" }) }
@@ -168,11 +191,12 @@ async Task PathTransportAsync()
     foreach (var invalid in new[]
     {
         Route("/dispatch/{id}"), Route("/dispatch/{id}", pathParameters: new[] { "other" }), Route("/dispatch/{id}", pathParameters: new[] { "id", "id" }),
-        Route("/dispatch/prefix-{id}", pathParameters: new[] { "id" }), Route("/dispatch/{id}/{id}", pathParameters: new[] { "id" }), Route("/dispatch/%61"),
+        Route("/dispatch/prefix-{id}", pathParameters: new[] { "id" }), Route("/dispatch/{id}/{id}", pathParameters: new[] { "id" }), Route("/dispatch/%25"),
         Route("/dispatch/static", pathParameters: new[] { "id" }), Route("/dispatch/{id}", pathParameters: Array.Empty<string>())
     })
         Reject(() => { using var handler = new NumberWireHandler(WithRoutes(invalid), new FakeHandler((_, _) => throw new InvalidOperationException())); }, "path-plan-rejects-invalid-template-metadata-or-literal");
     using (var handler = new NumberWireHandler(WithRoutes(Route("/{entity}/me", "GET", new[] { "entity" }), Route("/books/{id}", pathParameters: new[] { "id" })), new FakeHandler((_, _) => throw new InvalidOperationException()))) { }
+    using (var handler = new NumberWireHandler(WithRoutes(Route("/café/{id}", "GET", new[] { "id" }), Route("/caf%C3%A9/{id}", pathParameters: new[] { "id" })), new FakeHandler((_, _) => throw new InvalidOperationException()))) { }
     using (var handler = new NumberWireHandler(WithRoutes(Route("/{entity}/ending;a", pathParameters: new[] { "entity" }), Route("/books/{id}", pathParameters: new[] { "id" })), new FakeHandler((_, _) => throw new InvalidOperationException()))) { }
     using (var handler = new NumberWireHandler(WithRoutes(Route("/{entity}/ending.a", "GET", new[] { "entity" }), Route("/books/{id}", pathParameters: new[] { "id" })), new FakeHandler((_, _) => throw new InvalidOperationException()))) { }
     cases.Add("path-plan-allows-method-and-segment-disjoint-templates");
@@ -273,12 +297,13 @@ async Task HttpAsync()
 {
     using var http = new HttpClient(new NumberWireHandler(plan, capture)) { BaseAddress = new Uri(args[0]), Timeout = TimeSpan.FromSeconds(10) };
     var client = new NumberClient(http);
-    foreach (var id in new[] { "42", "slug_Ab-~9", "release.v1", "a..b", ".leading", "trailing.", "..." })
+    foreach (var id in new[] { "42", "slug_Ab-~9", "release.v1", "a..b", ".leading", "trailing.", "...", "订单-42.é" })
     {
         var item = await client.ItemAsync(new DirectionalPayload { RequestOnly = "9223372036854775807" }, id);
         var exchange = capture.Exchanges[^1];
         Check(item.ResponseOnly == "18446744073709551615" && item.RequestOnly is null, "Template generated DTO roundtrip");
-        Check(exchange.Path == "/v1/number/items/" + id && exchange.PathId == id && exchange.PathRoute == "template", "Template route/header identity");
+        var encodedId = Uri.EscapeDataString(id);
+        Check(exchange.Path == "/v1/number/items/" + encodedId && exchange.PathId == encodedId && exchange.PathRoute == "template", "Template route/header identity");
         Check(exchange.Request == "{\"requestOnly\":9223372036854775807}" && exchange.Response == "{\"responseOnly\":18446744073709551615}", "Template native numeric wire");
         cases.Add("http-template-generated-client:" + id);
     }
@@ -295,7 +320,7 @@ async Task HttpAsync()
     using var pathRawHttp = new HttpClient { BaseAddress = new Uri(args[0]) };
     var pathBefore = capture.Requests;
     var pathServerBefore = await RequestsAsync(pathRawHttp);
-    foreach (var id in new[] { "", ".", "..", "a/b", "a%2Fb", "a%2Eb", "a%252Eb", "中文", "bad value", "a/../42" })
+    foreach (var id in new[] { "", ".", "..", "a/b", "a%2Fb", "a%2Eb", "a%252Eb", "bad value", "a/../42" })
         await RejectAsync(async () => { await client.ItemAsync(new DirectionalPayload { RequestOnly = "9223372036854775807" }, id); }, "http-template-invalid-id-before-send:" + id);
     await RejectAsync(async () => { await client.ReadItemAsync("static"); }, "http-static-method-miss-does-not-use-template");
     await RejectAsync(async () => { await client.ReadItemAsync("static.v1"); }, "http-dotted-static-method-miss-does-not-use-template");
@@ -319,6 +344,29 @@ async Task HttpAsync()
         && typeof(ExactPayload).GetProperty(nameof(ExactPayload.Kind))!.PropertyType == typeof(string)
         && typeof(PrecisionError).GetProperty(nameof(PrecisionError.Code))!.PropertyType == typeof(string), "Generated exact DTO field types");
     cases.Add("generated-string-field-types");
+    foreach (var change in new[]
+    {
+        new LedgerChange { Kind = "counter", Delta = "9223372036854775807", Revision = "18446744073709551615", Note = "explicit" },
+        new LedgerChange { Kind = "charge", Delta = "12345678901234567890.12345678", Fee = "0.1" }
+    })
+    {
+        var body = Payload("1", null);
+        body.Adjustment = change;
+        var result = (await client.EchoAsync(body)).Adjustment;
+        Check(result?.Kind == change.Kind && result!.Delta == change.Delta && result.Revision == change.Revision
+            && result.Fee == change.Fee && result.Note == change.Note, "Tagged DTO did not roundtrip: " + change.Kind);
+        foreach (var raw in new[] { capture.Exchanges[^1].Request, capture.Exchanges[^1].Response })
+        {
+            using var token = JsonDocument.Parse(raw!);
+            var obj = token.RootElement.GetProperty("adjustment");
+            Check(change.Kind == "counter" ? obj.GetProperty("note").GetString() == "explicit"
+                : !obj.TryGetProperty("note", out _), "Branch-only field was lost or leaked");
+            Check(obj.GetProperty("delta").GetRawText() == change.Delta, "Tagged delta number token");
+            Check(obj.GetProperty(change.Kind == "charge" ? "fee" : "revision").GetRawText() == (change.Fee ?? change.Revision),
+                "Branch-only number token");
+        }
+        cases.Add("http-tagged-" + change.Kind);
+    }
     using (var view = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[2]))!, "internal-dto.openapi.json"))))
     {
         var exampleJson = view.RootElement.GetProperty("paths").GetProperty("/v1/number/echo").GetProperty("post").GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("examples").GetProperty("limits").GetProperty("value").GetRawText();
@@ -343,21 +391,32 @@ async Task HttpAsync()
     var canonical = Payload("9007199254740993", "0"); canonical.Amount = "1"; canonical.ResponseMode = "equivalent";
     CheckPayload(await client.EchoAsync(equivalent), canonical); CheckWire(capture.Exchanges[^1], canonical); cases.Add("http-integral-fraction-exponent-equivalence");
     var errorPayload = Payload("-9223372036854775808", "9223372036854775807"); errorPayload.ForceError = true;
+    errorPayload.Adjustment = new LedgerChange { Kind = "charge", Delta = "12345678901234567890.12345678", Fee = "0.1" };
     var typed = false;
     try { await client.EchoAsync(errorPayload); }
     catch (ApiException<PrecisionError> error)
     {
         Check(error.StatusCode == 400 && error.Result.Code == "9223372036854775807" && error.Result.Detail is not null, "Typed 400 precision");
+        Check(error.Result.Message == "requested-error", "Typed 400 discriminator value");
         CheckElement(JsonSerializer.SerializeToElement(error.Result.Detail, WebJson), errorPayload, false);
+        Check(error.Result.Detail?.Adjustment?.Delta == errorPayload.Adjustment.Delta, "Typed 400 lost tagged decimal");
         using var wire = JsonDocument.Parse(capture.Exchanges[^1].Response);
         Check(wire.RootElement.GetProperty("code").ValueKind == JsonValueKind.Number && wire.RootElement.GetProperty("code").GetRawText() == "9223372036854775807", "400 wire code must be exact number");
         CheckElement(wire.RootElement.GetProperty("detail"), errorPayload, true); typed = true;
+        Check(wire.RootElement.GetProperty("detail").GetProperty("adjustment").GetProperty("delta").GetRawText()
+            == errorPayload.Adjustment.Delta, "Typed 400 wire must preserve tagged decimal");
+        cases.Add("http-declared-400-tagged-decimal");
     }
     Check(typed, "Typed 400 not thrown"); cases.Add("http-declared-400-code-and-detail");
     var valid = JsonSerializer.Serialize(Payload("9223372036854775807", null), WebJson);
     var requestCount = capture.Requests;
     using var rawHttp = new HttpClient { BaseAddress = new Uri(args[0]) };
     var serverBefore = await RequestsAsync(rawHttp);
+    var badTag = Payload("1", null);
+    badTag.Adjustment = new LedgerChange { Kind = "unknown", Delta = "1" };
+    await RejectAsync(async () => { await client.EchoAsync(badTag); }, "http-unknown-discriminator-before-send");
+    badTag.Adjustment = new LedgerChange { Kind = "charge", Delta = "1", Fee = "1", Note = "counter-default" };
+    await RejectAsync(async () => { await client.EchoAsync(badTag); }, "http-inactive-default-before-send");
     using (var wrongHttp = new HttpClient(new NumberWireHandler(plan, new FakeHandler((_, _) => throw new InvalidOperationException("Wrong base path reached HTTP")))) { BaseAddress = new Uri(args[0] + "gateway/") })
         await RejectAsync(async () => { await new NumberClient(wrongHttp).EchoAsync(Payload("0", null)); }, "http-generated-client-wrong-basepath-before-send");
     foreach (var item in vectors.RootElement.GetProperty("requestRejections").EnumerateArray())

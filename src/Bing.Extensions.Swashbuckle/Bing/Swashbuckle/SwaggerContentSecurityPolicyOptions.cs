@@ -29,7 +29,9 @@ public enum SwaggerContentSecurityPolicyPage
     /// <summary>OAuth2 回调。</summary>
     OAuth2Redirect,
     /// <summary>Scalar API Reference。</summary>
-    Scalar
+    Scalar,
+    /// <summary>Knife4j API 文档。</summary>
+    Knife4j
 }
 
 /// <summary>单次 HTML 响应的 CSP 上下文；哈希值不包含 CSP 的单引号。</summary>

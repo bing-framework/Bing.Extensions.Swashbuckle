@@ -1,0 +1,23 @@
+@media (max-width: 480px) {
+  /* 只读值允许换行并增高单元格，避免被右侧信息按钮遮挡。 */
+  .scalar-container.scalar-client--open td:has(> [data-testid="code-input-lite-disabled"]) {
+    max-height: none;
+    height: auto;
+    min-height: 2rem;
+  }
+
+  .scalar-container.scalar-client--open [data-testid="code-input-lite-disabled"] {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .scalar-container.scalar-client--open [data-testid="code-input-lite-disabled"] span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .scalar-container.scalar-client--open td:has(button[aria-label="More Information"]) > [data-testid="code-input-lite-disabled"] {
+    padding-right: 2.25rem;
+  }
+}

@@ -1,0 +1,21 @@
+<button type="button" class="authorization-help-trigger" commandfor="authorization-help-dialog" command="show-modal">授权说明</button>
+<dialog id="authorization-help-dialog" class="authorization-help-dialog" aria-labelledby="authorization-help-title">
+  <div class="authorization-help-header">
+    <h2 id="authorization-help-title" tabindex="-1" autofocus>授权说明</h2>
+    <button type="button" class="authorization-help-close" commandfor="authorization-help-dialog" command="close">关闭</button>
+  </div>
+  <div class="authorization-help-body">
+    <section>
+      <h3>文档登录</h3>
+      <p>用于进入当前文档页面并读取文档资源，仅授予文档访问权限。</p>
+    </section>
+    <section>
+      <h3>接口授权</h3>
+      <p>用于调用受保护的业务 API，凭据由宿主业务认证决定，与文档登录相互独立。</p>
+    </section>
+    <section>
+      <h3>本界面操作</h3>
+      <p>调用受保护的接口前，请按该接口的要求完成授权，再使用“{{operation}}”发送请求。各文档界面不会自动同步凭据。</p>
+    </section>
+  </div>
+</dialog>

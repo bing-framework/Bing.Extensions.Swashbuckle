@@ -38,6 +38,21 @@ jobs:
         with:
           name: test-results-${{ matrix.framework }}
           path: artifacts/tests
+  mvc-samples:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            5.0.x
+            6.0.x
+            10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: dotnet build Bing.Extensions.Swashbuckle.sln -c Release -m:1 '-warnaserror:ASP0000;MVC1005;CS8618;CS8625;CS8632;ASPDEPR004;ASPDEPR008;CS1591'
+      - run: node --test tests/samples/mvc.test.cjs
   javascript:
     runs-on: ubuntu-latest
     steps:
@@ -89,6 +104,40 @@ jobs:
           path: |
             artifacts/browser
             artifacts/offline-browser
+  redis-host:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      SWAGGER_TEST_REDIS: '127.0.0.1:6379'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Redis notification delivery and recovery
+        run: dotnet test tests/RedisHost.Integration -c Release --logger trx --results-directory artifacts/redis-host
+      - run: npm ci
+        working-directory: tests/browser
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests/browser
+      - name: Verify login and logout across two processes
+        shell: pwsh
+        run: ./eng/verify-redis-session.ps1 | Tee-Object artifacts/redis-host/browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: redis-host-results
+          path: artifacts/redis-host
   client-sdk:
     runs-on: windows-latest
     steps:
@@ -158,6 +207,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
+      - run: python -m unittest discover -s tests/packaging
       - run: dotnet restore src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -p:NuGetAuditMode=all
       - run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj artifacts/audit-library.json
       - run: dotnet restore samples/Bing.Samples.Api_v10/Bing.Samples.Api_v10.csproj -p:NuGetAuditMode=all
@@ -166,8 +216,8 @@ jobs:
       - run: dotnet pack src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -c Release -o artifacts/packages
       - shell: pwsh
         run: |
-          $package = Get-ChildItem artifacts/packages/Bing.Extensions.Swashbuckle.*.nupkg | Select-Object -First 1
-          python eng/verify-package.py $package.FullName
+          $version = dotnet msbuild src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -getProperty:PackageVersion -nologo
+          python eng/verify-package.py "artifacts/packages/Bing.Extensions.Swashbuckle.$version.nupkg"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

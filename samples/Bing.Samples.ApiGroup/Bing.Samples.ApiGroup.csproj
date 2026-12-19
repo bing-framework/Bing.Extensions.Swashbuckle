@@ -1,6 +1,6 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 	<PropertyGroup>
-		<TargetFramework>netcoreapp2.2</TargetFramework>
+		<TargetFramework>net10.0</TargetFramework>
 		<RootNamespace>Bing.Samples.ApiGroup</RootNamespace>
 		<AssemblyName>Bing.Samples.ApiGroup</AssemblyName>
 		<AspNetCoreHostingModel>InProcess</AspNetCoreHostingModel>

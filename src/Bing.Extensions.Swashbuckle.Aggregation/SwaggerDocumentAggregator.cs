@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.OpenApi;
 using Microsoft.OpenApi.Readers;
 
@@ -96,17 +98,32 @@ internal sealed class SwaggerDocumentAggregator : ISwaggerDocumentAggregator, ID
             content.Write(buffer, 0, read);
         }
         cancellationToken.ThrowIfCancellationRequested();
-        var result = Validate(serviceId, content.ToArray(), cancellationToken);
+        var result = Validate(serviceId, content.ToArray(), cancellationToken, _configuration.MaxResponseBytes);
         cancellationToken.ThrowIfCancellationRequested();
         return result;
     }
 
-    internal static SwaggerAggregatedDocument Validate(string serviceId, byte[] content, CancellationToken cancellationToken)
+    internal static SwaggerAggregatedDocument Validate(string serviceId, byte[] content, CancellationToken cancellationToken, int maxBytes = 4 * 1024 * 1024)
     {
         try
         {
             var text = new UTF8Encoding(false, true).GetString(content).TrimStart('\uFEFF');
-            DocumentStructureGuard.Validate(text, cancellationToken);
+            var version = DocumentStructureGuard.Validate(text, cancellationToken);
+            // 流式 YAML 也能以左花括号开头，必须按实际语法选择响应类型。
+            JsonObject? json = null;
+            if (text.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal))
+            {
+                try { json = JsonNode.Parse(text, documentOptions: OpenApiStructure.JsonOptions) as JsonObject; }
+                catch (JsonException) { /* 交给 YAML 读取器判断流式映射。 */ }
+            }
+            var media = json == null ? "application/yaml; charset=utf-8" : "application/json; charset=utf-8";
+            if (OpenApiStructure.IsVersion(version, "3.1"))
+            {
+                OpenApi31Document.Validate(json ?? OpenApiYaml.Read(text, maxBytes, cancellationToken), cancellationToken);
+                return new SwaggerAggregatedDocument(content, media, "3.1");
+            }
+            if (version == null && text.Contains("schemes", StringComparison.Ordinal))
+                text = Swagger2Conversion.ReaderInput(json ?? OpenApiYaml.Read(text, maxBytes, cancellationToken), text);
             var document = new OpenApiStringReader(new OpenApiReaderSettings
             {
                 LoadExternalRefs = false,
@@ -117,8 +134,7 @@ internal sealed class SwaggerDocumentAggregator : ISwaggerDocumentAggregator, ID
             if (document == null || diagnostic.Errors.Count != 0 ||
                 (diagnostic.SpecificationVersion != OpenApiSpecVersion.OpenApi2_0 && diagnostic.SpecificationVersion != OpenApiSpecVersion.OpenApi3_0))
                 throw new SwaggerDocumentAggregationException(serviceId, SwaggerAggregationFailure.InvalidDocument);
-            var json = text.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal);
-            return new SwaggerAggregatedDocument(content, json ? "application/json; charset=utf-8" : "application/yaml; charset=utf-8",
+            return new SwaggerAggregatedDocument(content, media,
                 diagnostic.SpecificationVersion == OpenApiSpecVersion.OpenApi2_0 ? "2.0" : "3.0");
         }
         catch (SwaggerDocumentAggregationException)

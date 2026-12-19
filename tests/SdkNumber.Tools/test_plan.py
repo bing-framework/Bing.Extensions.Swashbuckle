@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -264,16 +265,379 @@ class PlanTests(unittest.TestCase):
         self.operation["responses"]["204"] = {"description": "no content"}
         self.assertIsNone(next(item for item in self.plan()[1]["operations"] if item["path"] == "/v1/number/echo")["responses"]["204"])
 
+    def test_unaffected_component_compositions_and_examples_stay_unchanged(self):
+        definitions = self.document["components"]["schemas"]
+        definitions["PlainNumber"] = {"type": "integer", "format": "int64", "example": 9007199254740993}
+        for keyword in ("allOf", "oneOf", "anyOf", "not"):
+            with self.subTest(keyword=keyword):
+                branch = {"$ref": "#/components/schemas/PlainNumber"}
+                definitions["PlainComposition"] = {keyword: branch if keyword == "not" else [branch],
+                                                   "example": 9007199254740993, "default": 9007199254740993}
+                before = copy.deepcopy(self.document)
+                view, plan, report = self.plan()
+                self.assertEqual(before, self.document)
+                self.assertEqual(definitions["PlainComposition"], view["components"]["schemas"]["PlainComposition"])
+                self.assertEqual(definitions["PlainNumber"], view["components"]["schemas"]["PlainNumber"])
+                self.assertNotIn("/components/schemas/PlainComposition", plan["schemas"])
+                self.assertNotIn("/components/schemas/PlainComposition", report["affectedSchemaPointers"])
+                self.assertEqual("string", tool.resolve(view, SIGNED)["type"])
+
+    def test_unaffected_inline_operation_compositions_stay_out_of_adapter_plan(self):
+        for keyword in ("allOf", "oneOf", "anyOf", "not"):
+            with self.subTest(keyword=keyword):
+                branch = {"type": "object", "properties": {"ordinary": {"type": "integer", "format": "int64"}}}
+                media = {"schema": {keyword: branch if keyword == "not" else [branch]},
+                         "example": {"ordinary": 9007199254740993}}
+                self.document["paths"]["/plain"] = {"post": {
+                    "requestBody": {"content": {"application/json": copy.deepcopy(media)}},
+                    "responses": {"200": {"description": "ordinary", "content": {"application/json": copy.deepcopy(media)}}}}}
+                before = copy.deepcopy(self.document["paths"]["/plain"])
+                view, plan, _ = self.plan()
+                self.assertEqual(before, view["paths"]["/plain"])
+                operation = next(item for item in plan["operations"] if item["path"] == "/plain")
+                self.assertIsNone(operation["requestSchema"])
+                self.assertEqual({"200": None}, operation["responses"])
+
+    def test_unselected_composition_subtrees_of_affected_objects_stay_unchanged(self):
+        definitions = self.document["components"]["schemas"]
+        ordinary = "/components/schemas/ExactPayload/properties/label"
+        payload = definitions["ExactPayload"]
+        for keyword in ("allOf", "oneOf", "anyOf", "not"):
+            with self.subTest(keyword=keyword):
+                branch = {"$ref": "#" + ordinary}
+                definitions["PlainComposition"] = {keyword: branch if keyword == "not" else [branch]}
+                payload["properties"]["ordinary"] = {"type": "array", "items": {
+                    "type": "object", "additionalProperties": {"$ref": "#/components/schemas/PlainComposition"}}}
+                payload.setdefault("example", {})["ordinary"] = [{"key": "unchanged"}]
+                before = copy.deepcopy(self.document)
+                view, plan, report = self.plan()
+                self.assertEqual(before, self.document)
+                self.assertEqual(payload["properties"]["ordinary"], view["components"]["schemas"]["ExactPayload"]["properties"]["ordinary"])
+                self.assertEqual([{"key": "unchanged"}], view["components"]["schemas"]["ExactPayload"]["example"]["ordinary"])
+                self.assertEqual(definitions["PlainComposition"], view["components"]["schemas"]["PlainComposition"])
+                self.assertNotIn("/components/schemas/PlainComposition", plan["schemas"])
+                self.assertNotIn(ordinary, report["affectedSchemaPointers"])
+
+    def test_allof_collects_inherited_numbers_directions_and_examples(self):
+        definitions = self.document["components"]["schemas"]
+        definitions["ExactAlias"] = {"$ref": "#/components/schemas/SharedNumeric"}
+        definitions["Order"] = {
+            "allOf": [{"$ref": "#/components/schemas/ExactAlias"},
+                      {"type": "object", "properties": {"result": {"$ref": "#/components/schemas/ResponseNumber"}},
+                       "required": ["result"]}],
+            "properties": {"name": {"type": "string"}}, "required": ["name"],
+            "example": {"signed": 9007199254740993, "result": 18446744073709551615, "name": "order"}}
+        media = self.operation["responses"]["200"]["content"]["application/json"]
+        media.update(schema={"$ref": "#/components/schemas/Order"}, example=definitions["Order"]["example"])
+        before = copy.deepcopy(self.document)
+        view, plan, _ = self.plan()
+        self.assertEqual(before, self.document)
+        order = view["components"]["schemas"]["Order"]
+        self.assertNotIn("allOf", order)
+        self.assertEqual({"signed", "label", "result", "name"}, set(order["properties"]))
+        self.assertCountEqual(["signed", "name"], order["required"])
+        self.assertEqual("9007199254740993", order["example"]["signed"])
+        example = view["paths"]["/v1/number/echo"]["post"]["responses"]["200"]["content"]["application/json"]["example"]
+        self.assertEqual("18446744073709551615", example["result"])
+        node = plan["schemas"]["/components/schemas/Order"]
+        self.assertEqual(SIGNED, plan["schemas"][node["properties"]["signed"]]["ref"])
+        self.assertEqual(["result"], node["omitRequest"])
+        self.assertCountEqual(["signed", "name", "result"], node["requiredResponse"])
+        with self.assertRaisesRegex(tool.ProjectionError, "unsupported"):
+            tool._base.project(self.document, self.mapping)
+
+    def test_inline_allof_selection_keeps_source_identity_and_numeric_constraint(self):
+        pointer = "/components/schemas/Invoice/allOf/0/properties/amount"
+        self.document["components"]["schemas"]["Invoice"] = {
+            "allOf": [{"type": "object", "properties": {
+                "amount": {"type": "number", "format": "decimal", "minimum": Decimal("0.1")}}}],
+            "example": {"amount": Decimal("9007199254740993.01")}}
+        self.mapping["selections"].append({"pointer": pointer, "kind": "decimal"})
+        view, plan, report = self.plan()
+        invoice = view["components"]["schemas"]["Invoice"]
+        self.assertEqual("string", invoice["properties"]["amount"]["type"])
+        self.assertEqual("9007199254740993.01", invoice["example"]["amount"])
+        self.assertEqual("0.1", plan["schemas"][pointer]["minimum"])
+        self.assertEqual(pointer, report["changes"][-1]["pointer"])
+        with self.assertRaisesRegex(tool.ProjectionError, "selection paths"):
+            tool._base.project(self.document, self.mapping)
+
+    def test_composed_nested_arrays_and_maps_convert_selected_values(self):
+        definitions = self.document["components"]["schemas"]
+        branch = {"type": "object", "properties": {"nested": {"type": "array", "items": {
+            "type": "object", "additionalProperties": {"$ref": "#" + SIGNED}}}}}
+        for keyword in ("allOf", "oneOf", "anyOf"):
+            with self.subTest(keyword=keyword):
+                definitions["Basket"] = {keyword: [branch], "default": {"nested": [{"value": 9007199254740993}]}}
+                view, plan, _ = self.plan()
+                self.assertEqual("9007199254740993", view["components"]["schemas"]["Basket"]["default"]["nested"][0]["value"])
+                nested = plan["schemas"]["/components/schemas/Basket"]["properties"]["nested"]
+                self.assertEqual("array", plan["schemas"][nested]["type"])
+
+    def test_compatible_alternatives_share_precision_without_picking_a_discriminator_value(self):
+        definitions = self.document["components"]["schemas"]
+        for tag in ("paid", "sent"):
+            definitions[tag] = {"type": "object", "required": ["state", "id"], "properties": {
+                "state": {"type": "string", "enum": [tag]}, "id": {"$ref": "#" + SIGNED}}}
+        for keyword in ("oneOf", "anyOf"):
+            with self.subTest(keyword=keyword):
+                definitions["Event"] = {keyword: [{"$ref": "#/components/schemas/" + tag} for tag in ("paid", "sent")],
+                                        "discriminator": {"propertyName": "state"},
+                                        "example": {"state": "sent", "id": 9223372036854775807}}
+                view, plan, _ = self.plan()
+                event = view["components"]["schemas"]["Event"]
+                self.assertEqual({"state": "sent", "id": "9223372036854775807"}, event["example"])
+                self.assertEqual({"type": "string"}, event["properties"]["state"])
+                self.assertNotIn("discriminator", event)
+                self.assertCountEqual(["state", "id"], plan["schemas"]["/components/schemas/Event"]["requiredRequest"])
+
+    def test_tagged_alternatives_select_the_correct_numeric_leaf_and_example(self):
+        schemas = self.document["components"]["schemas"]
+        for keyword in ("oneOf", "anyOf"):
+            with self.subTest(keyword=keyword):
+                change = schemas["LedgerChange"]
+                if keyword != "oneOf":
+                    change[keyword] = change.pop("oneOf")
+                change["example"] = {"delta": Decimal("0.1234567890123456789012345678"), "kind": "charge", "fee": 1}
+                view, plan, _ = self.plan()
+                self.assertEqual(2, plan["version"])
+                dto = view["components"]["schemas"]["LedgerChange"]
+                self.assertCountEqual(["kind", "delta"], dto["required"])
+                self.assertEqual("string", dto["properties"]["delta"]["type"])
+                self.assertEqual({"delta": "0.1234567890123456789012345678", "kind": "charge", "fee": "1"}, dto["example"])
+                dispatch = plan["schemas"]["/components/schemas/LedgerChange"]["discriminator"]
+                self.assertEqual("kind", dispatch["propertyName"])
+                for label, kind, extra in (("counter", "int64", "revision"), ("charge", "decimal", "fee")):
+                    variant = dispatch["mapping"][label]
+                    self.assertCountEqual(["kind", "delta", extra], variant["requiredRequest"])
+                    leaf = plan["schemas"][variant["properties"]["delta"]]
+                    self.assertEqual(kind, plan["schemas"][leaf["ref"]]["kind"])
+
+    def test_tagged_dto_does_not_initialize_another_branch_defaults(self):
+        view, _, _ = self.plan()
+        schemas = view["components"]["schemas"]
+        self.assertNotIn("default", schemas["LedgerChange"]["properties"]["note"])
+        self.assertEqual("counter-default", schemas["CounterChange"]["properties"]["note"]["default"])
+
+    def test_tagged_dto_preserves_nullable_variant_for_shared_exact_number(self):
+        schemas = self.document["components"]["schemas"]
+        schemas["ChargeChange"]["properties"]["delta"] = {"$ref": "#/components/schemas/ExactPayload/properties/nullableSigned"}
+        view, _, _ = self.plan()
+        self.assertTrue(view["components"]["schemas"]["LedgerChange"]["properties"]["delta"].get("nullable"))
+
+    def test_tagged_dto_requires_only_fields_present_in_both_directions(self):
+        self.document["components"]["schemas"]["ExactPayload"]["properties"]["amount"]["readOnly"] = True
+        view, plan, _ = self.plan()
+        self.assertNotIn("delta", view["components"]["schemas"]["LedgerChange"]["required"])
+        variants = plan["schemas"]["/components/schemas/LedgerChange"]["discriminator"]["mapping"]
+        self.assertIn("delta", variants["counter"]["requiredRequest"])
+        self.assertIn("delta", variants["charge"]["omitRequest"])
+        self.assertIn("delta", variants["charge"]["requiredResponse"])
+
+    def test_tagged_unselected_extension_is_not_a_numeric_selection(self):
+        charge = self.document["components"]["schemas"]["ChargeChange"]
+        charge["properties"]["delta"] = {"type": "number", "format": "double", "x-exact-numbers": {}}
+        with self.assertRaisesRegex(tool.ProjectionError, "conflicting oneOf property delta"):
+            self.plan()
+
+    def test_tagged_without_mapping_requires_unique_single_value_enums(self):
+        schemas = self.document["components"]["schemas"]
+        del schemas["LedgerChange"]["discriminator"]["mapping"]
+        _, plan, _ = self.plan()
+        dispatch = plan["schemas"]["/components/schemas/LedgerChange"]["discriminator"]
+        self.assertCountEqual(["counter", "charge"], dispatch["mapping"])
+        for values in (["counter"], ["charge", "refund"], []):
+            schemas["ChargeChange"]["properties"]["kind"]["enum"] = values
+            with self.subTest(values=values), self.assertRaisesRegex(tool.ProjectionError, "discriminator"):
+                self.plan()
+
+    def test_tagged_alternatives_reject_incomplete_or_conflicting_mapping(self):
+        change = self.document["components"]["schemas"]["LedgerChange"]
+        for mapping in ({"counter": "#/components/schemas/CounterChange"},
+                        {"charge": "#/components/schemas/CounterChange", "counter": "#/components/schemas/ChargeChange"},
+                        {"charge": "#/components/schemas/Other", "counter": "#/components/schemas/CounterChange"}):
+            change["discriminator"]["mapping"] = mapping
+            with self.subTest(mapping=mapping), self.assertRaisesRegex(tool.ProjectionError, "discriminator"):
+                self.plan()
+
+    def test_tagged_examples_must_match_the_active_branch(self):
+        change = self.document["components"]["schemas"]["LedgerChange"]
+        for example in ({"delta": 1}, {"kind": "absent"}, {"kind": "charge", "revision": 5}):
+            change["example"] = example
+            with self.subTest(example=example), self.assertRaisesRegex(tool.ProjectionError, "discriminator|inactive"):
+                self.plan()
+
+    def test_unambiguous_legacy_schemas_keep_version_one(self):
+        schemas = self.document["components"]["schemas"]
+        del schemas["ExactPayload"]["properties"]["adjustment"]
+        del schemas["NullableExactPayload"]["properties"]["adjustment"]
+        del schemas["LedgerChange"]
+        self.assertEqual(1, self.plan()[1]["version"])
+
+    def test_discriminator_must_name_an_existing_string_property(self):
+        error = self.document["components"]["schemas"]["PrecisionError"]
+        error["oneOf"] = error["oneOf"][:1]
+        for malformed in ("message", {}, {"propertyName": "missing"}, {"propertyName": "code"}):
+            with self.subTest(discriminator=malformed), self.assertRaisesRegex(tool.ProjectionError, "discriminator"):
+                error["discriminator"] = malformed
+                self.plan()
+
+    def test_named_discriminator_branches_use_constrained_strings_for_net6(self):
+        view, _, _ = self.plan()
+        for model, value in (("RequestedIssue", "requested-error"), ("InputIssue", "invalid-input")):
+            field = view["components"]["schemas"][model]["properties"]["message"]
+            self.assertNotIn("enum", field)
+            self.assertIsNotNone(re.fullmatch(field["pattern"], value))
+            self.assertIsNone(re.fullmatch(field["pattern"], value + "-extra"))
+            self.assertEqual([value], self.document["components"]["schemas"][model]["properties"]["message"]["enum"])
+
+    def test_composition_rejects_conflicting_properties_and_alternative_requirements(self):
+        definitions = self.document["components"]["schemas"]
+        base = {"type": "object", "properties": {"id": {"$ref": "#" + SIGNED}}}
+        ordinary = {"type": "object", "properties": {"id": {"type": "integer", "format": "int64"}}}
+        for keyword in ("allOf", "oneOf", "anyOf"):
+            with self.subTest(keyword=keyword):
+                definitions["Conflict"] = {keyword: [base, ordinary]}
+                with self.assertRaisesRegex(tool.ProjectionError, "Conflict.*id"):
+                    self.plan()
+        definitions["Conflict"] = {"oneOf": [base, {**base, "required": ["id"]}]}
+        with self.assertRaisesRegex(tool.ProjectionError, "Conflict.*required"):
+            self.plan()
+
+    def test_same_shape_different_nested_selections_cannot_share_a_wire_layout(self):
+        detail = {"type": "object", "properties": {
+            name: {"type": "integer", "format": "int64"} for name in ("id", "amount")}}
+        branch = {"type": "object", "properties": {"detail": detail}}
+        self.document["components"]["schemas"]["Event"] = {"anyOf": [branch, copy.deepcopy(branch)]}
+        for index, name in enumerate(("id", "amount")):
+            pointer = f"/components/schemas/Event/anyOf/{index}/properties/detail/properties/{name}"
+            self.mapping["selections"].append({"pointer": pointer, "kind": "int64"})
+        with self.assertRaisesRegex(tool.ProjectionError, "Event.*detail"):
+            self.plan()
+
+    def test_projection_does_not_emit_dangling_refs_to_flattened_inline_fields(self):
+        schemas = self.document["components"]["schemas"]
+        schemas["Order"] = {"allOf": [{"type": "object", "properties": {"id": {"$ref": "#" + SIGNED}}}]}
+        schemas["Alias"] = {"$ref": "#/components/schemas/Order/allOf/0/properties/id"}
+        with self.assertRaisesRegex(tool.ProjectionError, "Order/allOf/0/properties/id"):
+            self.plan()
+
+    def test_composition_stops_at_not_or_a_same_object_reference_cycle(self):
+        schemas = self.document["components"]["schemas"]
+        schemas["Bad"] = {"not": {"$ref": "#/components/schemas/SharedNumeric"}}
+        with self.assertRaisesRegex(tool.ProjectionError, "unsupported.*not"):
+            self.plan()
+        schemas["Bad"] = {"allOf": [{"$ref": "#/components/schemas/Bad"}, {"$ref": "#/components/schemas/SharedNumeric"}]}
+        with self.assertRaisesRegex(tool.ProjectionError, "cycle"):
+            self.plan()
+
+    def test_composed_property_direction_annotations_through_refs_fail(self):
+        definitions = self.document["components"]["schemas"]
+        payload = definitions["ExactPayload"]
+        payload["properties"]["ordinary"] = {"$ref": "#/components/schemas/OrdinaryAlias"}
+        definitions["OrdinaryAlias"] = {"$ref": "#/components/schemas/OrdinaryComposition"}
+        for keyword in ("allOf", "oneOf", "anyOf", "not"):
+            for flag in ("readOnly", "writeOnly"):
+                with self.subTest(keyword=keyword, flag=flag):
+                    definitions["OrdinaryDirection"] = {"type": "string", flag: True}
+                    branch = {"$ref": "#/components/schemas/OrdinaryDirection"}
+                    definitions["OrdinaryComposition"] = {keyword: branch if keyword == "not" else [branch]}
+                    with self.assertRaisesRegex(tool.ProjectionError, "Direction annotations.*composition"):
+                        self.plan()
+
+    def test_composed_property_keeps_explicit_root_direction_and_ignores_nested_property_direction(self):
+        payload = self.document["components"]["schemas"]["ExactPayload"]
+        payload["required"].append("ordinary")
+        for keyword in ("allOf", "oneOf", "anyOf", "not"):
+            with self.subTest(keyword=keyword):
+                branch = {"type": "object", "properties": {"nested": {"type": "string", "writeOnly": True}}}
+                payload["properties"]["ordinary"] = {keyword: branch if keyword == "not" else [branch], "readOnly": True}
+                view, plan, _ = self.plan()
+                node = plan["schemas"]["/components/schemas/ExactPayload"]
+                self.assertIn("ordinary", node["omitRequest"])
+                self.assertNotIn("ordinary", node["omitResponse"])
+                self.assertNotIn("ordinary", node["requiredRequest"])
+                self.assertIn("ordinary", node["requiredResponse"])
+                self.assertNotIn("ordinary", view["components"]["schemas"]["ExactPayload"]["required"])
+
+    def test_unrelated_composed_direction_annotations_stay_unchanged(self):
+        definitions = self.document["components"]["schemas"]
+        for keyword in ("allOf", "oneOf", "anyOf", "not"):
+            with self.subTest(keyword=keyword):
+                branch = {"type": "string", "readOnly": True}
+                definitions["OrdinaryComposition"] = {keyword: branch if keyword == "not" else [branch]}
+                view, plan, _ = self.plan()
+                self.assertEqual(definitions["OrdinaryComposition"], view["components"]["schemas"]["OrdinaryComposition"])
+                self.assertNotIn("/components/schemas/OrdinaryComposition", plan["schemas"])
+
+    def test_composed_direction_inspection_handles_unannotated_ref_cycles(self):
+        definitions = self.document["components"]["schemas"]
+        payload = definitions["ExactPayload"]
+        payload["properties"]["ordinary"] = {"$ref": "#/components/schemas/OrdinaryComposition"}
+        definitions["OrdinaryComposition"] = {"allOf": [{"$ref": "#/components/schemas/OrdinaryComposition"}]}
+        node = self.plan()[1]["schemas"]["/components/schemas/ExactPayload"]
+        self.assertNotIn("ordinary", node["omitRequest"])
+        self.assertNotIn("ordinary", node["omitResponse"])
+
+    def test_composed_direction_inspection_finds_annotations_after_ref_cycles(self):
+        definitions = self.document["components"]["schemas"]
+        definitions["ExactPayload"]["properties"]["ordinary"] = {"$ref": "#/components/schemas/OrdinaryComposition"}
+        definitions["OrdinaryComposition"] = {"allOf": [
+            {"anyOf": [{"type": "string", "writeOnly": True}]},
+            {"$ref": "#/components/schemas/OrdinaryComposition"}]}
+        with self.assertRaisesRegex(tool.ProjectionError, "Direction annotations.*composition"):
+            self.plan()
+
+    def test_composed_direction_inspection_enforces_reference_depth_budget(self):
+        definitions = self.document["components"]["schemas"]
+        definitions["ExactPayload"]["properties"]["ordinary"] = {"$ref": "#/components/schemas/OrdinaryComposition"}
+        definitions["OrdinaryComposition"] = {"allOf": [{"$ref": "#/components/schemas/Direction0"}]}
+        for index in range(61):
+            definitions["Direction" + str(index)] = {"$ref": "#/components/schemas/Direction" + str(index + 1)}
+        definitions["Direction61"] = {"type": "string"}
+        node = self.plan()[1]["schemas"]["/components/schemas/ExactPayload"]
+        self.assertNotIn("ordinary", node["omitRequest"])
+        definitions["Direction61"] = {"$ref": "#/components/schemas/Direction62"}
+        definitions["Direction62"] = {"type": "string"}
+        with self.assertRaisesRegex(tool.ProjectionError, "Direction annotation.*depth budget"):
+            self.plan()
+
     def test_external_ref_compositions_and_ref_siblings_fail(self):
         for schema in ({"$ref": "other.json#/X"}, {"allOf": [{"$ref": "#" + SIGNED}]}, {"$ref": "#" + SIGNED, "nullable": True}):
             self.document["components"]["schemas"]["Bad"] = schema
             with self.subTest(schema=schema), self.assertRaises(tool.ProjectionError): self.plan()
 
-    def test_partial_repeated_ambiguous_and_encoded_path_templates_fail(self):
+    def test_unicode_and_encoded_static_segments_keep_the_original_operation_identity(self):
+        for path in ("/v1/中文/{id}", "/v1/%65cho/{id}", "/v1/%E8%AE%A2%E5%8D%95/{id}", "/v1/café/{id}"):
+            self.add_route(path, parameters=[self.path_parameter()])
+        operations = {item["path"]: item for item in self.plan()[1]["operations"]}
+        self.assertEqual(["id"], operations["/v1/中文/{id}"]["pathParameters"])
+        self.assertTrue(operations["/v1/%E8%AE%A2%E5%8D%95/{id}"]["requestSchema"])
+
+    def test_route_conflicts_are_checked_after_decoding(self):
+        self.add_route("/shop/订单")
+        self.add_route("/shop/%e8%ae%a2%e5%8d%95")
+        with self.assertRaisesRegex(tool.ProjectionError, "[Oo]verlap|[Dd]uplicate"):
+            self.plan()
+        del self.document["paths"]["/shop/订单"]
+        self.add_route("/{group}/%E8%AE%A2%E5%8D%95", parameters=[self.path_parameter("group")])
+        self.add_route("/shop/{id}", parameters=[self.path_parameter()])
+        with self.assertRaisesRegex(tool.ProjectionError, "[Oo]verlap"):
+            self.plan()
+
+    def test_equivalent_encoded_templates_with_same_name_can_use_different_methods(self):
+        self.add_route("/café/{id}", "get", parameters=[self.path_parameter()])
+        self.add_route("/caf%C3%A9/{id}", "post", parameters=[self.path_parameter()])
+        planned = [op for op in self.plan()[1]["operations"] if op["path"].startswith("/caf")]
+        self.assertCountEqual(["GET", "POST"], [op["method"] for op in planned])
+
+    def test_partial_repeated_ambiguous_and_malformed_path_templates_fail(self):
         item = self.document["paths"].pop("/v1/number/echo")
         item["post"]["parameters"] = [self.path_parameter()]
         for path in ("/v1/prefix-{id}", "/v1/{id}.json", "/v1/{id:int}", "/v1/{*id}", "/v1/{id}/{id}", "/v1/{}", "/v1/{id", "/v1/id}",
-                     "/v1/%65cho/{id}", "/v1//{id}", "/v1/../{id}", "/v1/./{id}", "/v1\\{id}", "/v1/a b/{id}", "/v1/中文/{id}", "/v1/{id}?x=1", "/v1/{id}#fragment"):
+                     "/v1/%/{id}", "/v1/%C0%AF/{id}", "/v1/%2F/{id}", "/v1/%5C/{id}", "/v1/%7Bname%7D/{id}",
+                     "/v1/%252F/{id}", "/v1/%2E./{id}", "/v1/%00/{id}", "/v1/%C2%A0/{id}", "/v1/%20/{id}",
+                     "/v1//{id}", "/v1/../{id}", "/v1/./{id}", "/v1\\{id}", "/v1/a b/{id}", "/v1/{id}?x=1", "/v1/{id}#fragment"):
             self.document["paths"] = {path: item}
             with self.subTest(path=path), self.assertRaises(tool.ProjectionError): self.plan()
 

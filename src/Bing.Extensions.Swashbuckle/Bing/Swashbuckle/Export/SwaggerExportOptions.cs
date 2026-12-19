@@ -20,6 +20,15 @@ public enum SwaggerExportFormat
     All = Json | Yaml | Markdown | Html
 }
 
+/// <summary>HTML 和 Markdown 的内容预设，不影响 JSON 和 YAML。</summary>
+public enum SwaggerExportPreset
+{
+    /// <summary>保留原始操作、模型定义和完整文档附录。</summary>
+    Full,
+    /// <summary>保留可读的接口、示例与模型，省略原始定义和附录。</summary>
+    Reading
+}
+
 /// <summary>主动导出配置；不运行 HTTP 中间件或 HTTP PreSerializeFilters。</summary>
 public sealed class SwaggerExportOptions
 {
@@ -31,6 +40,9 @@ public sealed class SwaggerExportOptions
 
     /// <summary>输出格式，默认全部。</summary>
     public SwaggerExportFormat Formats { get; set; } = SwaggerExportFormat.All;
+
+    /// <summary>HTML 和 Markdown 的内容预设，默认导出完整版。</summary>
+    public SwaggerExportPreset Preset { get; set; } = SwaggerExportPreset.Full;
 
     /// <summary>输出 Swagger 2；默认输出 OpenAPI 3。多示例采用既有 Single 降级规则。</summary>
     public bool SerializeAsV2 { get; set; }

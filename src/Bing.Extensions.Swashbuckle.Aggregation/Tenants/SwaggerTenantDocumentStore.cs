@@ -1,3 +1,4 @@
+using Bing.Swashbuckle.Internal;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Bing.Swashbuckle.Aggregation;
@@ -11,7 +12,9 @@ public sealed class SwaggerTenantDocumentStore
     private readonly SemaphoreSlim _builds;
     private readonly object _gate = new();
     private readonly Dictionary<Key, Entry> _entries = new();
-    private long _bytes, _generation, _access;
+    private readonly Dictionary<Key, BuildGroup> _active = new();
+    private readonly InvalidationWindow<(string Tenant, string? Document, SwaggerTenantContext? Partition)> _invalidations = new();
+    private long _bytes, _access;
 
     internal SwaggerTenantDocumentStore(TenantConfiguration configuration, IServiceScopeFactory scopes, TimeProvider? clock = null)
     { _configuration = configuration; _scopes = scopes; _clock = clock ?? TimeProvider.System; _builds = new SemaphoreSlim(configuration.MaximumConcurrentBuilds); }
@@ -19,21 +22,43 @@ public sealed class SwaggerTenantDocumentStore
     public int Count { get { lock (_gate) return _entries.Count; } }
     public long CachedBytes { get { lock (_gate) return _bytes; } }
 
-    /// <summary>移除该租户所有权限与版本快照，并使当前进行中的构建不能发布或返回。
+    /// <summary>移除该租户所有权限与版本快照，并使该租户正在运行或排队的构建不能发布或返回。
     /// 宿主还必须在策略/解析器中拒绝已撤销身份，防止后续请求重新构建。</summary>
     public void InvalidateTenant(string tenantId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        lock (_gate) RemoveDocuments(tenantId, null);
+    }
+
+    internal bool ApplyInvalidation(SwaggerTenantCacheInvalidation message)
+    {
+        if (message.DocumentName != null && !_configuration.Names.Contains(message.DocumentName))
+            throw new ArgumentException("Unknown tenant document.", nameof(message));
+        var target = (message.TenantId, message.DocumentName, message.Partition);
         lock (_gate)
         {
-            _generation++;
-            foreach (var key in _entries.Keys.Where(key => key.Tenant.TenantId == tenantId).ToArray()) Remove(key);
+            if (!_invalidations.TryAdvance(target, message.Version, _configuration.MaximumEntries)) return false;
+            if (message.Partition == null) RemoveDocuments(message.TenantId, message.DocumentName);
+            else
+            {
+                var key = new Key(message.Partition, message.DocumentName!);
+                _active.Remove(key);
+                Remove(key);
+            }
+            return true;
         }
+    }
+
+    private void RemoveDocuments(string tenantId, string? documentName)
+    {
+        bool Matches(Key key) => key.Tenant.TenantId == tenantId && (documentName == null || key.DocumentName == documentName);
+        foreach (var key in _active.Keys.Where(Matches).ToArray()) _active.Remove(key);
+        foreach (var key in _entries.Keys.Where(Matches).ToArray()) Remove(key);
     }
 
     public void Clear()
     {
-        lock (_gate) { _generation++; _entries.Clear(); _bytes = 0; }
+        lock (_gate) { _active.Clear(); _entries.Clear(); _bytes = 0; }
     }
 
     /// <summary>缓存键包含租户、权限集合、权限版本、配置版本和文档名。
@@ -43,7 +68,7 @@ public sealed class SwaggerTenantDocumentStore
         ArgumentNullException.ThrowIfNull(tenant); cancellationToken.ThrowIfCancellationRequested();
         if (documentName == null || !_configuration.Names.Contains(documentName)) throw new SwaggerTenantDocumentException(SwaggerTenantDocumentFailure.UnknownDocument);
         var key = new Key(tenant, documentName);
-        long generation;
+        BuildGroup group;
         lock (_gate)
         {
             if (_entries.TryGetValue(key, out var entry))
@@ -52,7 +77,10 @@ public sealed class SwaggerTenantDocumentStore
                 { entry.LastAccess = ++_access; return entry.Document; }
                 Remove(key);
             }
-            generation = _generation;
+            // 在进入并发队列前登记。失效时移除整组，后续请求会得到新的对象身份。
+            if (!_active.TryGetValue(key, out group!))
+                _active.Add(key, group = new BuildGroup());
+            group.Count++;
         }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_configuration.BuildTimeout);
@@ -63,6 +91,7 @@ public sealed class SwaggerTenantDocumentStore
         {
             await _builds.WaitAsync(deadline.Token).ConfigureAwait(false);
             acquired = true;
+            lock (_gate) EnsureCurrent(key, group);
             await using (var scope = _scopes.CreateAsyncScope())
             {
                 var source = scope.ServiceProvider.GetRequiredService<ISwaggerTenantDocumentSource>();
@@ -72,7 +101,7 @@ public sealed class SwaggerTenantDocumentStore
                 length = content.Length;
                 if (length > _configuration.MaximumDocumentBytes) throw new SwaggerTenantDocumentException(SwaggerTenantDocumentFailure.TooLarge);
                 // 不保留源的可变 byte[]，避免释放或后续源调用污染快照。
-                document = SwaggerDocumentAggregator.Validate(documentName, (byte[])content.Clone(), deadline.Token);
+                document = SwaggerDocumentAggregator.Validate(documentName, (byte[])content.Clone(), deadline.Token, _configuration.MaximumDocumentBytes);
             }
             deadline.Token.ThrowIfCancellationRequested();
 
@@ -80,7 +109,7 @@ public sealed class SwaggerTenantDocumentStore
             lock (_gate)
             {
                 deadline.Token.ThrowIfCancellationRequested();
-                if (generation != _generation) throw new SwaggerTenantDocumentException(SwaggerTenantDocumentFailure.RevokedDuringBuild);
+                EnsureCurrent(key, group);
                 // 同键已有更新的并发构建结果时复用它，迟到结果不能覆盖。
                 if (_entries.TryGetValue(key, out var completed) && _clock.GetElapsedTime(completed.Timestamp) < _configuration.Lifetime)
                 { completed.LastAccess = ++_access; return completed.Document; }
@@ -98,8 +127,24 @@ public sealed class SwaggerTenantDocumentStore
         catch (SwaggerTenantDocumentException) { throw; }
         catch (SwaggerDocumentAggregationException error) { throw new SwaggerTenantDocumentException(SwaggerTenantDocumentFailure.InvalidDocument, error); }
         catch (Exception error) when (error is not OutOfMemoryException) { throw new SwaggerTenantDocumentException(SwaggerTenantDocumentFailure.SourceFailed, error); }
-        finally { if (acquired) _builds.Release(); }
+        finally
+        {
+            lock (_gate)
+            {
+                if (--group.Count == 0 && _active.GetValueOrDefault(key) == group)
+                    _active.Remove(key);
+            }
+            if (acquired) _builds.Release();
+        }
     }
+
+    private void EnsureCurrent(Key key, BuildGroup group)
+    {
+        if (_active.GetValueOrDefault(key) != group)
+            throw new SwaggerTenantDocumentException(SwaggerTenantDocumentFailure.RevokedDuringBuild);
+    }
+
+    private sealed class BuildGroup { internal int Count; }
 
     private void Remove(Key key) { if (_entries.Remove(key, out var entry)) _bytes -= entry.Length; }
     private sealed record Key(SwaggerTenantContext Tenant, string DocumentName);

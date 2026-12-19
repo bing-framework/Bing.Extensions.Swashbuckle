@@ -22,6 +22,6 @@ namespace Bing.Samples.Api.V1.Models
         /// 客户
         /// </summary>
         [Required]
-        public string Customer { get; set; }
+        public string Customer { get; set; } = string.Empty;
     }
 }

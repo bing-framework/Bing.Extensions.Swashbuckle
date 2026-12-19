@@ -22,7 +22,7 @@ public sealed class SwaggerAggregatedDocument
     /// <summary>根据实际 JSON / YAML 格式确定的媒体类型。</summary>
     public string ContentType { get; }
 
-    /// <summary>已验证的规范版本：2.0 或 3.0。</summary>
+    /// <summary>规范版本：2.0、3.0 或 3.1。</summary>
     public string SpecificationVersion { get; }
 
     /// <summary>返回完整文档内容的独立副本。</summary>

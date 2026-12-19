@@ -49,8 +49,9 @@ def descendants(node, tag=None):
 
 
 class ReadingParser(HTMLParser):
-    def __init__(self):
+    def __init__(self, preset):
         super().__init__(convert_charrefs=True)
+        self.reading = preset == "reading"
         self.root = Node("main")
         self.frames = []
         self.in_body = False
@@ -80,6 +81,8 @@ class ReadingParser(HTMLParser):
         attrs = dict(attributes)
         parent_tag, parent, suppressed = self.frames[-1]
         suppressed = suppressed or tag in DROP or attrs.get("id", "") in SEARCH_IDS
+        if self.reading and ("data-export-raw" in attrs or attrs.get("id") == "complete-document"):
+            suppressed = True
         destination = parent
         if tag in ALLOWED and not suppressed:
             self.count += 1
@@ -140,10 +143,10 @@ class ReadingParser(HTMLParser):
             self.frames[-1][1].children.append(data)
 
 
-def parse_reading(source):
+def parse_reading(source, preset="full"):
     if XML_INVALID.search(source):
         raise ValueError("HTML contains characters that cannot be represented in OOXML")
-    parser = ReadingParser()
+    parser = ReadingParser(preset)
     parser.feed(source)
     parser.close()
     if not (parser.saw_html and parser.saw_body and parser.closed_html and parser.closed_body):
@@ -232,7 +235,7 @@ h1{font-size:22pt;margin:0 0 10pt}h2{font-size:15pt;margin:20pt 0 8pt}h3{font-si
 p{margin:5pt 0 8pt;white-space:pre-line;overflow-wrap:anywhere}nav{margin:15pt 0}nav ul{padding-left:18pt}li{margin:3pt 0;overflow-wrap:anywhere}
 a{color:#174e86;text-decoration:underline;overflow-wrap:anywhere}table{border-collapse:collapse;table-layout:fixed;width:100%;margin:7pt 0 12pt;font-size:9pt}
 th,td{border:0.6pt solid #d9d9d9;text-align:left;vertical-align:top;padding:5pt;overflow-wrap:anywhere;word-break:break-word}th{background:#eaf0f6;color:#000;font-weight:bold}
-thead{display:table-header-group}tfoot{display:table-footer-group}tr{break-inside:avoid}table p{margin:2pt 0 4pt}pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:8pt/1.45 "Consolas","Noto Sans Mono CJK SC",FONT;background:#f4f6f8;padding:8pt;margin:6pt 0 10pt;break-inside:auto}
+thead{display:table-header-group}tfoot{display:table-footer-group}tr{break-inside:avoid}tbody tr:has(pre){break-inside:auto}table p{margin:2pt 0 4pt}pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:8pt/1.45 "Consolas","Noto Sans Mono CJK SC",FONT;background:#f4f6f8;padding:8pt;margin:6pt 0 10pt;break-inside:auto}
 code{font-family:"Consolas",FONT;overflow-wrap:anywhere}.expanded-detail{margin:9pt 0}footer{font-size:8pt;margin-top:15pt;color:#555}blockquote{margin-left:14pt}input,button,label,form{display:none!important}
 @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}header,article,section{break-inside:auto}a{color:#174e86}}
 """.replace("FONT", family)

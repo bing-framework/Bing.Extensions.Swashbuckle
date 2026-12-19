@@ -94,14 +94,29 @@ public class DocumentBoundaryTests
             (await Assert.ThrowsAsync<SwaggerDocumentAggregationException>(() => aggregator.GetDocumentAsync("orders"))).Failure);
     }
 
-    [Fact]
-    public async Task OpenApi_31_is_an_explicit_unsupported_boundary()
+    [Theory]
+    [InlineData("{openapi: '3.0.1', info: {title: Orders, version: '1'}, paths: {}}", "3.0")]
+    [InlineData("{swagger: '2.0', info: {title: Orders, version: '1'}, paths: {}}", "2.0")]
+    public async Task Flow_style_yaml_still_uses_the_legacy_reader(string source, string family)
     {
-        var handler = new RecordingHandler(() => Response(OpenApi.Replace("3.0.1", "3.1.0", StringComparison.Ordinal)));
+        using var aggregator = Create(new RecordingHandler(() => Response(source)));
+        var result = await aggregator.GetDocumentAsync("orders");
+        Assert.Equal(family, result.SpecificationVersion);
+        Assert.Equal(source, Encoding.UTF8.GetString(result.GetContent()));
+    }
+
+    [Fact]
+    public async Task OpenApi_31_json_preserves_the_original_bytes_and_cache_entry()
+    {
+        var handler = new RecordingHandler(() => Response(OpenApi31Tests.Document));
         using var aggregator = Create(handler);
 
-        Assert.Equal(SwaggerAggregationFailure.InvalidDocument,
-            (await Assert.ThrowsAsync<SwaggerDocumentAggregationException>(() => aggregator.GetDocumentAsync("orders"))).Failure);
+        var document = await aggregator.GetDocumentAsync("orders");
+        Assert.Equal("3.1", document.SpecificationVersion);
+        Assert.StartsWith("application/json", document.ContentType);
+        Assert.Equal(OpenApi31Tests.Document, Encoding.UTF8.GetString(document.GetContent()));
+        Assert.Equal(document.GetContent(), (await aggregator.GetDocumentAsync("orders")).GetContent());
+        Assert.Single(handler.Requests);
     }
 
     private sealed class BlockingReadStream : Stream

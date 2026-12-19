@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Shared/InvalidationWindow.cs" Link="Internals/InvalidationWindow.cs" />
     <PackageReference Include="Microsoft.OpenApi.Readers" Version="1.6.30" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="Bing.Extensions.Swashbuckle.Aggregation.Tests" />

@@ -1,8 +1,8 @@
-﻿using System;
 using Bing.Samples.Common;
 using Bing.Swashbuckle;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +33,7 @@ namespace Bing.Samples.ApiGroup
         /// 配置服务
         /// </summary>
         /// <param name="services">服务集合</param>
-        public IServiceProvider ConfigureServices(IServiceCollection services)
+        public void ConfigureServices(IServiceCollection services)
         {
             // 配置跨域
             services.AddCors();
@@ -50,30 +50,28 @@ namespace Bing.Samples.ApiGroup
             #endregion
 
             services
-                .AddMvc()
-                .SetCompatibilityVersion(CompatibilityVersion.Version_2_2)
-                .AddJsonOptions(o => { o.SerializerSettings.ContractResolver = new DefaultContractResolver(); })
+                .AddControllers()
+                .AddNewtonsoftJson(o => { o.SerializerSettings.ContractResolver = new DefaultContractResolver(); })
                 .AddControllersAsServices();
             
-            return services.BuildServiceProvider();
         }
 
         /// <summary>
         /// 配置请求管道
         /// </summary>
-        public void Configure(IApplicationBuilder app, IHostingEnvironment env)
+        public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
             if (env.IsDevelopment())
             {
                 app.UseDeveloperExceptionPage();
             }
+            app.UseRouting();
             app.UseCors(builder =>
             {
                 builder
                     .AllowAnyOrigin()
                     .AllowAnyHeader()
-                    .AllowAnyMethod()
-                    .AllowCredentials();
+                    .AllowAnyMethod();
             });
             #region Swagger相关操作
 
@@ -84,10 +82,10 @@ namespace Bing.Samples.ApiGroup
 
             #endregion
 
-            app.UseMvc(routes =>
+            app.UseEndpoints(routes =>
             {
-                routes.MapRoute("areaRoute", "{area:exists}/{controller}/{action=Index}/{id?}");
-                routes.MapRoute("default", "{controller=Home}/{action=Index}/{id?}");
+                routes.MapControllerRoute("areaRoute", "{area:exists}/{controller}/{action=Index}/{id?}");
+                routes.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
             });
         }
 

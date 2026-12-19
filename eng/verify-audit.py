@@ -14,8 +14,10 @@ if result.returncode:
 data = json.loads(result.stdout)
 if data.get("problems"):
     sys.exit(str(data["problems"]))
+if not data.get("projects"):
+    sys.exit(f"NuGet audit returned no projects for {project}")
 findings = []
-for item in data.get("projects", []):
+for item in data["projects"]:
     for framework in item.get("frameworks", []):
         for package in framework.get("topLevelPackages", []) + framework.get("transitivePackages", []):
             for vulnerability in package.get("vulnerabilities", []):

@@ -90,6 +90,8 @@ builder.Services.AddSwaggerEx(options =>
         ui.ConfigObject.AdditionalItems["onComplete"] = "async function() { window.swaggerDemoReady = true; return 'ready'; }";
     };
 });
+if (string.IsNullOrWhiteSpace(exportDirectory) && builder.Configuration["Swagger:Redis"] is { Length: > 0 } redis)
+    builder.Services.AddRedisDocumentation(redis, builder.Configuration.GetRequiredSection("Swagger"));
 var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -106,6 +108,7 @@ if (!string.IsNullOrWhiteSpace(exportDirectory))
         var files = await app.Services.ExportSwaggerAsync(options =>
         {
             options.OutputDirectory = exportDirectory;
+            options.Preset = builder.Configuration.GetValue<SwaggerExportPreset>("export-preset");
             options.SerializeAsV2 = builder.Configuration.GetValue<bool>("export-swagger2");
             options.TransformDocument = (_, document) => document.Servers = new List<OpenApiServer>
                 { new() { Url = "https://api.example.test" } };

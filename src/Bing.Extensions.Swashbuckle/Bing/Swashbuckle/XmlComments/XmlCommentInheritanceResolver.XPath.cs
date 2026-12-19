@@ -19,22 +19,15 @@ internal sealed partial class XmlCommentInheritanceResolver
         return root;
     }
 
-    private static bool StartsWithRootPath(XPathExpression expression)
-    {
-        foreach (var character in expression.Expression)
-        {
-            if (!char.IsWhiteSpace(character) && character != '(')
-                return character == '/';
-        }
-        return false;
-    }
-
     private static InheritdocSelector CompileXPath(XmlCommentMember member, XElement inheritdoc, XAttribute attribute)
     {
         var expression = attribute.Value;
         if (string.IsNullOrWhiteSpace(expression) || expression.Length > MaximumSelectorLength)
             throw Diagnostic(member, inheritdoc, "The inheritdoc XPath selector is empty or exceeds the length limit.");
         var unions = 1;
+        var predicateDepth = 0;
+        var branchStart = true;
+        var absolute = true;
         var quote = '\0';
         foreach (var character in expression)
         {
@@ -45,8 +38,23 @@ internal sealed partial class XmlCommentInheritanceResolver
             }
             else if (character == '\'' || character == '"')
                 quote = character;
-            else if (character == '|' && ++unions > MaximumSelectorTerms)
-                throw Diagnostic(member, inheritdoc, "The inheritdoc XPath selector exceeds the union limit.");
+            else if (character == '[')
+                predicateDepth++;
+            else if (character == ']')
+                predicateDepth--;
+            else if (character == '|')
+            {
+                if (++unions > MaximumSelectorTerms)
+                    throw Diagnostic(member, inheritdoc, "The inheritdoc XPath selector exceeds the union limit.");
+                if (predicateDepth == 0)
+                    branchStart = true;
+            }
+            // 谓词的上下文是已选节点；只有外层并集的每个分支都从根开始，才可省略来源节。
+            else if (branchStart && predicateDepth == 0 && !char.IsWhiteSpace(character) && character != '(')
+            {
+                absolute &= character == '/';
+                branchStart = false;
+            }
         }
 
         var namespaces = new XmlNamespaceManager(new NameTable());
@@ -60,7 +68,7 @@ internal sealed partial class XmlCommentInheritanceResolver
             var xpath = XPathExpression.Compile(expression, namespaces);
             if (xpath.ReturnType != XPathResultType.NodeSet)
                 throw Diagnostic(member, inheritdoc, "The inheritdoc XPath selector must return a node set.");
-            return new InheritdocSelector(xpath);
+            return new InheritdocSelector(xpath, absolute);
         }
         catch (XPathException error)
         {

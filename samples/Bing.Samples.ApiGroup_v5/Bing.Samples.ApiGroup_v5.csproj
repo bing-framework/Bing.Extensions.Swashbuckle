@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 	<PropertyGroup>
 		<TargetFramework>net5.0</TargetFramework>
 	</PropertyGroup>
@@ -6,6 +6,7 @@
 	<!--保证引用顺序方可正确生成XML文件-->
 	<Import Project="../common.samples.props" />
 	<ItemGroup>
+	  <Compile Include="../Bing.Samples.ApiGroup/Controllers/*.cs" Link="Controllers/%(Filename)%(Extension)" />
 	  <PackageReference Update="Swashbuckle.AspNetCore.Annotations" Version="7.3.2" />
 	  <PackageReference Update="Swashbuckle.AspNetCore.Newtonsoft" Version="7.3.2" />
 	</ItemGroup>

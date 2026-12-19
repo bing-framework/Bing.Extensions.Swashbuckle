@@ -295,11 +295,14 @@ internal class FixSchemaGenerator : ISchemaGenerator
 
         if (dataContract.UnderlyingType.IsEnum)
         {
+            // 不同的 JSON 转义可以表示同一个字符串，按解码后的值保留首次出现的项。
+            var strings = new HashSet<string>(StringComparer.Ordinal);
             schema.Enum = dataContract.UnderlyingType.GetEnumValues()
                 .Cast<object>()
                 .Select(value => dataContract.JsonConverter(value))
                 .Distinct()
                 .Select(valueAsJson => Bing.Swashbuckle.Internals.LosslessOpenApiJson.CreateAny(valueAsJson))
+                .Where(item => !(item is Microsoft.OpenApi.Any.OpenApiString text) || strings.Add(text.Value))
                 .ToList();
         }
 

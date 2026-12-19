@@ -11,24 +11,24 @@ namespace Bing.Samples.Api.Models.Requests
         /// <summary>
         /// 名称
         /// </summary>
-        public string Name { get; set; }
+        public string Name { get; set; } = null!;
 
         /// <summary>
         /// 昵称
         /// </summary>
         [JsonProperty("nickname")]
-        public string OtherName { get; set; }
+        public string OtherName { get; set; } = null!;
 
         /// <summary>
         /// Json属性名
         /// </summary>
         [JsonPropertyName("jsonPropertyName")]
-        public string SerializeName { get; set; }
+        public string SerializeName { get; set; } = null!;
 
         /// <summary>
         /// 子属性
         /// </summary>
-        public PostJsonPropertyChildRequest Child { get; set; }
+        public PostJsonPropertyChildRequest Child { get; set; } = null!;
     }
 
     /// <summary>
@@ -39,18 +39,18 @@ namespace Bing.Samples.Api.Models.Requests
         /// <summary>
         /// 名称
         /// </summary>
-        public string Name { get; set; }
+        public string Name { get; set; } = null!;
 
         /// <summary>
         /// 昵称
         /// </summary>
         [JsonProperty("nickname")]
-        public string OtherName { get; set; }
+        public string OtherName { get; set; } = null!;
 
         /// <summary>
         /// Json属性名
         /// </summary>
         [JsonPropertyName("jsonPropertyName")]
-        public string SerializeName { get; set; }
+        public string SerializeName { get; set; } = null!;
     }
 }

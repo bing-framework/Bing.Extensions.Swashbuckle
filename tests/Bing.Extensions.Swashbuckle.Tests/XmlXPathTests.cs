@@ -87,6 +87,34 @@ public sealed partial class XmlCommentsTests
     }
 
     [Theory]
+    [InlineData("/summary/text() | p/text()")]
+    [InlineData("p/text() | /summary/text()")]
+    [InlineData("(/summary | (p | /returns))/text()")]
+    [InlineData("(p | /summary)[1]/text()")]
+    public void Extended_xpath_requires_unique_section_for_every_relative_branch(string expression)
+    {
+        using var xml = new TempXmlFile(
+            Member("T:Base", new XElement("summary", "base"), new XElement("p", "not a section child")),
+            Member("T:Target", new XElement("remarks",
+                new XElement("inheritdoc", new XAttribute("cref", "T:Base"), new XAttribute("path", expression)))));
+        var error = Assert.Throws<InvalidOperationException>(() => BuildExtendedXml(xml.Path));
+        Assert.Contains("exactly one <remarks>", error.Message);
+    }
+
+    [Theory]
+    [InlineData("/summary/text() | (/returns/text())")]
+    [InlineData("(/returns | /summary)[p | text()]/text()")]
+    [InlineData("/summary[@id='a|b']/text() | /returns/text()")]
+    public void Extended_xpath_does_not_require_section_for_absolute_union(string expression)
+    {
+        using var xml = new TempXmlFile(
+            Member("T:Base", new XElement("summary", new XAttribute("id", "a|b"), "base"), new XElement("returns", "other")),
+            Member("T:Target", new XElement("remarks",
+                new XElement("inheritdoc", new XAttribute("cref", "T:Base"), new XAttribute("path", expression)))));
+        Assert.Equal("baseother", ReadMember(BuildExtendedXml(xml.Path), "T:Target").Element("remarks").Value.Trim());
+    }
+
+    [Theory]
     [InlineData("count(*)")]
     [InlineData("/summary/@id")]
     [InlineData("unbound:para")]

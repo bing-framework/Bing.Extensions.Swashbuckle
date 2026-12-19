@@ -153,8 +153,10 @@ public class MinimalApiTests
                 .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "TestKey" });
             app.MapGet("/mixed/public", () => Results.Ok()).WithSwaggerApiGroup(MinimalGroups.Mixed).AllowAnonymous();
 #if NET10_0_OR_GREATER
+#nullable enable annotations
             app.MapPost("/mixed/upload", (IFormFile? file, [FromForm] string? note) => Results.Ok(new { note, size = file?.Length ?? 0 }))
                 .DisableAntiforgery().WithSwaggerApiGroup(MinimalGroups.Mixed).AllowAnonymous();
+#nullable restore annotations
 #else
             // .NET 6 不使用新框架的表单参数推断；明确声明媒体类型与字段。
             app.MapPost("/mixed/upload", async (HttpRequest request) => { var form = await request.ReadFormAsync(); return Results.Ok(new { note = form["note"].ToString() }); })
@@ -192,7 +194,11 @@ public class MinimalApiTests
     }
     private sealed class HeaderAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
     {
+#if NET8_0_OR_GREATER
+        public HeaderAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder) : base(options, logger, encoder) { }
+#else
         public HeaderAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, ISystemClock clock) : base(options, logger, encoder, clock) { }
+#endif
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var valid = Scheme.Name == "TestBearer" ? Request.Headers.Authorization == "Bearer demo" : Request.Query["api_key"] == "demo-key";

@@ -86,13 +86,16 @@
   "components": {
     "schemas": {
       "DirectionalPayload": {
-        "type": "object", "required": ["requestOnly", "responseOnly"],
+        "type": "object", "required": ["requestOnly"],
         "properties": {
-          "requestOnly": { "type": "integer", "format": "int64", "writeOnly": true },
-          "responseOnly": { "$ref": "#/components/schemas/ResponseNumber" }
-        }
+          "requestOnly": { "type": "integer", "format": "int64", "writeOnly": true }
+        },
+        "allOf": [
+          { "type": "object", "required": ["responseOnly"],
+            "properties": { "responseOnly": { "$ref": "#/components/schemas/ResponseNumber" } } }
+        ]
       },
-      "ResponseNumber": { "type": "integer", "format": "uint64", "readOnly": true },
+      "ResponseNumber": { "type": "integer", "format": "uint64", "readOnly": true, "enum": [18446744073709551615] },
       "ExactPayload": {
         "type": "object",
         "required": ["signed", "unsigned", "amount", "kind", "signedValues", "amountsByKey"],
@@ -107,19 +110,63 @@
           "forceError": { "type": "boolean", "default": false },
           "constrainedAmount": { "type": "number", "format": "decimal", "minimum": 0.1, "exclusiveMinimum": true, "maximum": 10, "exclusiveMaximum": true, "multipleOf": 0.1, "default": 0.2 },
           "shared": { "$ref": "#/components/schemas/SharedNumeric" },
+          "adjustment": { "$ref": "#/components/schemas/LedgerChange" },
           "otherShared": { "$ref": "#/components/schemas/SharedNumeric" },
           "label": { "type": "string" },
           "ratio": { "type": "number", "format": "double" },
           "responseMode": { "type": "string" }
         }
       },
+      "LedgerChange": {
+        "type": "object", "nullable": true,
+        "oneOf": [{ "$ref": "#/components/schemas/CounterChange" }, { "$ref": "#/components/schemas/ChargeChange" }],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": { "counter": "#/components/schemas/CounterChange", "charge": "#/components/schemas/ChargeChange" }
+        }
+      },
+      "CounterChange": {
+        "type": "object", "required": ["kind", "delta", "revision"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["counter"] },
+          "note": { "type": "string", "default": "counter-default" },
+          "delta": { "$ref": "#/components/schemas/ExactPayload/properties/signed" },
+          "revision": { "$ref": "#/components/schemas/ExactPayload/properties/unsigned" }
+        }
+      },
+      "ChargeChange": {
+        "type": "object", "required": ["kind", "delta", "fee"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["charge"] },
+          "delta": { "$ref": "#/components/schemas/ExactPayload/properties/amount" },
+          "fee": { "$ref": "#/components/schemas/ExactPayload/properties/amount" }
+        }
+      },
       "NumericKind": { "type": "integer", "format": "int64", "enum": [-9223372036854775808, 0, 9223372036854775807], "default": 9223372036854775807 },
       "PrecisionError": {
         "type": "object",
-        "required": ["code", "message"],
+        "required": ["code"],
+        "properties": { "code": { "type": "integer", "format": "int64" } },
+        "oneOf": [
+          { "$ref": "#/components/schemas/RequestedIssue" },
+          { "$ref": "#/components/schemas/InputIssue" }
+        ],
+        "discriminator": {
+          "propertyName": "message",
+          "mapping": { "requested-error": "#/components/schemas/RequestedIssue", "invalid-input": "#/components/schemas/InputIssue" }
+        }
+      },
+      "RequestedIssue": {
+        "type": "object", "required": ["message"],
         "properties": {
-          "code": { "type": "integer", "format": "int64" },
-          "message": { "type": "string" },
+          "message": { "type": "string", "enum": ["requested-error"] },
+          "detail": { "$ref": "#/components/schemas/NullableExactPayload" }
+        }
+      },
+      "InputIssue": {
+        "type": "object", "required": ["message"],
+        "properties": {
+          "message": { "type": "string", "enum": ["invalid-input"] },
           "detail": { "$ref": "#/components/schemas/NullableExactPayload" }
         }
       },
@@ -136,6 +183,7 @@
           "forceError": { "type": "boolean" },
           "constrainedAmount": { "$ref": "#/components/schemas/ExactPayload/properties/constrainedAmount" },
           "shared": { "$ref": "#/components/schemas/SharedNumeric" },
+          "adjustment": { "$ref": "#/components/schemas/LedgerChange" },
           "otherShared": { "$ref": "#/components/schemas/SharedNumeric" },
           "label": { "type": "string" },
           "ratio": { "type": "number", "format": "double" },

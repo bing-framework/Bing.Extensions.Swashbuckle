@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bing.Swashbuckle.Aggregation;
 using Microsoft.AspNetCore.Authentication;
@@ -129,6 +130,35 @@ public class TenantTests
     }
 
     [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public async Task Tenant_invalidation_only_revokes_matching_running_and_queued_builds(int parallelism, bool clear)
+    {
+        var state = new State { Wait = true };
+        await using var provider = Provider(state, configure: o => o.MaximumConcurrentBuilds = parallelism);
+        var store = provider.GetRequiredService<SwaggerTenantDocumentStore>();
+        var first = store.GetDocumentAsync(Tenant("a"), "v1");
+        await state.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var other = store.GetDocumentAsync(Tenant("b"), "v1");
+        var second = store.GetDocumentAsync(new SwaggerTenantContext("a", "admin", "2", "2"), "v1");
+        if (clear) store.Clear();
+        else store.InvalidateTenant("a");
+        var fresh = store.GetDocumentAsync(Tenant("a"), "v1");
+        state.Release.TrySetResult();
+
+        foreach (var pending in clear ? new[] { first, second, other } : new[] { first, second })
+            Assert.Equal(SwaggerTenantDocumentFailure.RevokedDuringBuild,
+                (await Assert.ThrowsAsync<SwaggerTenantDocumentException>(() => pending)).Failure);
+        if (!clear)
+            Assert.Same(await other, await store.GetDocumentAsync(Tenant("b"), "v1"));
+        Assert.Same(await fresh, await store.GetDocumentAsync(Tenant("a"), "v1"));
+        Assert.Equal(clear ? 1 : 2, store.Count);
+        Assert.Equal(state.Builds, state.Disposed);
+    }
+
+    [Theory]
     [InlineData("cancel")]
     [InlineData("timeout")]
     [InlineData("invalid")]
@@ -162,6 +192,117 @@ public class TenantTests
         using var cts = new CancellationTokenSource(); cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.GetDocumentAsync(Tenant("a"), "v1", cts.Token));
         Assert.Equal(0, state.Builds); Assert.Equal(0, state.Disposed);
+    }
+
+    [Fact]
+    public async Task Notification_targets_one_partition_then_one_document_then_the_tenant()
+    {
+        await using var app = Provider(new State(), configure: o => o.DocumentNames.Add("v2"));
+        var store = app.GetRequiredService<SwaggerTenantDocumentStore>();
+        var notifications = app.GetRequiredService<SwaggerTenantCacheInvalidator>();
+        var reader = Tenant("a");
+        var admin = new SwaggerTenantContext("a", "admin", "1", "1");
+        var changed = new SwaggerTenantContext("a", "reader", "2", "1");
+        var config = new SwaggerTenantContext("a", "reader", "1", "2");
+        var a = await store.GetDocumentAsync(reader, "v1");
+        var a2 = await store.GetDocumentAsync(reader, "v2");
+        var privileged = await store.GetDocumentAsync(admin, "v1");
+        var newer = await store.GetDocumentAsync(changed, "v1");
+        var otherConfig = await store.GetDocumentAsync(config, "v1");
+        var b = await store.GetDocumentAsync(Tenant("b"), "v1");
+        var before = store.CachedBytes;
+        var exact = new SwaggerTenantCacheInvalidation("a", 7, "v1", reader);
+        Assert.True(notifications.Apply(exact));
+        Assert.Equal(before - a.GetContent().Length, store.CachedBytes);
+        var fresh = await store.GetDocumentAsync(reader, "v1");
+        Assert.NotSame(a, fresh);
+        Assert.False(notifications.Apply(exact));
+        Assert.False(notifications.Apply(exact with { Version = 6 }));
+        Assert.Same(fresh, await store.GetDocumentAsync(reader, "v1"));
+        Assert.Same(privileged, await store.GetDocumentAsync(admin, "v1"));
+        Assert.Same(newer, await store.GetDocumentAsync(changed, "v1"));
+        Assert.Same(otherConfig, await store.GetDocumentAsync(config, "v1"));
+        Assert.True(notifications.Apply(new SwaggerTenantCacheInvalidation("a", 1, "v1")));
+        Assert.Equal(2, store.Count);
+        Assert.Same(a2, await store.GetDocumentAsync(reader, "v2"));
+        Assert.True(notifications.Apply(new SwaggerTenantCacheInvalidation("a", 1)));
+        Assert.Equal(1, store.Count);
+        Assert.Same(b, await store.GetDocumentAsync(Tenant("b"), "v1"));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task Notification_revokes_matching_queued_and_active_builds_only(int parallelism)
+    {
+        var state = new State { Wait = true };
+        await using var app = Provider(state, configure: o =>
+        {
+            o.MaximumConcurrentBuilds = parallelism;
+            o.DocumentNames.Add("v2");
+        });
+        var store = app.GetRequiredService<SwaggerTenantDocumentStore>();
+        var partition = Tenant("a");
+        var admin = new SwaggerTenantContext("a", "admin", "1", "1");
+        var active = store.GetDocumentAsync(partition, "v1");
+        await state.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var other = store.GetDocumentAsync(admin, "v1");
+        var v2 = store.GetDocumentAsync(partition, "v2");
+        var queued = store.GetDocumentAsync(partition, "v1");
+        app.GetRequiredService<SwaggerTenantCacheInvalidator>().Apply(new("a", 5, "v1", partition));
+        var fresh = store.GetDocumentAsync(partition, "v1");
+        state.Release.TrySetResult();
+        foreach (var stale in new[] { active, queued })
+            Assert.Equal(SwaggerTenantDocumentFailure.RevokedDuringBuild,
+                (await Assert.ThrowsAsync<SwaggerTenantDocumentException>(() => stale)).Failure);
+        Assert.Same(await other, await store.GetDocumentAsync(admin, "v1"));
+        Assert.Same(await v2, await store.GetDocumentAsync(partition, "v2"));
+        Assert.Same(await fresh, await store.GetDocumentAsync(partition, "v1"));
+        Assert.Equal(4, state.Builds);
+        Assert.Equal(state.Builds, state.Disposed);
+    }
+
+    [Fact]
+    public async Task Notification_is_broadcast_once_and_received_without_echoing_or_crossing_tenants()
+    {
+        await using var a = Provider(new State());
+        await using var b = Provider(new State());
+        var sender = a.GetRequiredService<SwaggerTenantCacheInvalidator>();
+        var receiver = b.GetRequiredService<SwaggerTenantCacheInvalidator>();
+        var local = a.GetRequiredService<SwaggerTenantDocumentStore>();
+        var remote = b.GetRequiredService<SwaggerTenantDocumentStore>();
+        await local.GetDocumentAsync(Tenant("a"), "v1");
+        await remote.GetDocumentAsync(Tenant("a"), "v1");
+        var untouched = await remote.GetDocumentAsync(Tenant("b"), "v1");
+        var messages = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+        await sender.PublishAsync(new("a", 4, "v1", Tenant("a")), (message, token) =>
+            messages.Writer.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(message), token).AsTask());
+        Assert.Equal(0, local.Count);
+        Assert.Equal(2, remote.Count);
+        Assert.True(messages.Reader.TryRead(out var data));
+        var received = JsonSerializer.Deserialize<SwaggerTenantCacheInvalidation>(data)!;
+        Assert.True(receiver.Apply(received));
+        Assert.False(receiver.Apply(received));
+        Assert.False(sender.Apply(received));
+        Assert.Equal(1, remote.Count);
+        Assert.Same(untouched, await remote.GetDocumentAsync(Tenant("b"), "v1"));
+        Assert.False(messages.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task Notification_rejects_inconsistent_scope_before_invalidating_or_sending()
+    {
+        await using var app = Provider(new State());
+        var store = app.GetRequiredService<SwaggerTenantDocumentStore>();
+        var notifications = app.GetRequiredService<SwaggerTenantCacheInvalidator>();
+        var cached = await store.GetDocumentAsync(Tenant("a"), "v1");
+        Assert.Throws<ArgumentException>(() => notifications.Apply(new("a", 1, "v1", Tenant("b"))));
+        Assert.Throws<ArgumentException>(() => notifications.Apply(new("a", 1, null, Tenant("a"))));
+        Assert.Throws<ArgumentException>(() => notifications.Apply(new("a", 1, "unknown")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => notifications.Apply(new("a", 0)));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            notifications.PublishAsync(new("", 1), (_, _) => throw new InvalidOperationException()));
+        Assert.Same(cached, await store.GetDocumentAsync(Tenant("a"), "v1"));
     }
 
     private static SwaggerTenantContext Tenant(string id) => new(id, "reader", "1", "1");

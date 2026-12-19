@@ -17,6 +17,7 @@ public static class SwaggerTenantExtensions
         var configuration = new TenantConfiguration(options);
         services.AddSingleton(configuration);
         services.AddSingleton(provider => new SwaggerTenantDocumentStore(configuration, provider.GetRequiredService<IServiceScopeFactory>(), provider.GetService<TimeProvider>()));
+        services.AddSingleton(provider => new SwaggerTenantCacheInvalidator(provider.GetRequiredService<SwaggerTenantDocumentStore>()));
         return services;
     }
 

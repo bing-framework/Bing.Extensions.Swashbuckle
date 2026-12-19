@@ -8,9 +8,13 @@
 pwsh -File eng/export-documents.ps1 -OutputDirectory artifacts/openapi
 python eng/document-export/export.py artifacts/openapi/openapi-Demov1.html -o artifacts/print/openapi-Demov1.docx
 python eng/document-export/export.py artifacts/openapi/openapi-Demov1.html -o artifacts/print/openapi-Demov1.pdf
+python eng/document-export/export.py artifacts/openapi/openapi-Demov1.html --preset reading -o artifacts/print/reading.pdf
+python eng/document-export/export.py artifacts/openapi/openapi-Demov1.html --preset reading -o artifacts/print/reading.docx
 ```
 
-输出扩展名决定格式，支持 `.pdf` 与 `.docx`，输出目录不存在时自动创建。成功时标准输出为一行 JSON，包含格式、路径、字节数、标题、纸张和引擎信息。
+输出扩展名决定格式，支持 `.pdf` 与 `.docx`，输出目录不存在时自动创建。成功时标准输出为一行 JSON，包含格式、路径、字节数、标题、预设、纸张和引擎信息。
+
+`--preset full`（默认）保留输入 HTML 的全部阅读内容；`--preset reading` 省略 `data-export-raw` 标记的操作、模型原文和附录入口，以及 `id="complete-document"` 的附录。普通示例和自定义代码块不会按标签名或文字猜测删除。旧 HTML 缺少标记时，请先按[离线导出](document-delivery.md#离线导出)重新生成完整版。阅读版输入不能用 `full` 还原已省略的内容。
 
 ## 运行环境
 
@@ -35,6 +39,8 @@ python eng/document-export/export.py artifacts/openapi/openapi-Demov1.html `
 ## 内容与排版
 
 两种格式共用 Python `HTMLParser` 构建的阅读树，保留标题、接口目录、请求参数、响应、模型表、代码原文和文档内部链接。来源 `details` 中的模型、示例及完整定义默认全部展开；搜索输入、标签和计数不进入文档。PDF 使用打印样式，DOCX 使用标题、代码和超链接样式、固定表格宽度、可换行文字及重复表头。长类型、路径与代码允许换行，默认纸张为 A4，页边距为左右 25.4 mm、上下 20 mm。
+
+两种格式都允许含代码块的表格正文行跨页，普通字段行尽量整行排版，续页重复表头。DOCX 允许在无空格的长类型名或路径中间换行，不在原文里插入分隔字符。实际页数取决于阅读器、字体和纸张。
 
 目录沿用源 HTML 的接口和模型入口，转换为 PDF 内部目标或 DOCX 书签链接。模型名称中的 `/`、`%` 与中文通过源 HTML 的片段编码规则解析后映射为安全书签。外部链接保留显示文字，导出结果中不保留可访问外部资源的目标。
 
@@ -81,8 +87,11 @@ python eng/document-export/export.py artifacts/openapi/openapi-Demov1.html `
 ```powershell
 python -m unittest discover -s tests/document-export -v
 node --check eng/document-export/print-pdf.cjs
+node tests/browser/export-presets.cjs artifacts/openapi/openapi-Demov1.html artifacts/reading/openapi-Demov1.html
 ```
 
 回归覆盖文本精度、中文与长路径、目录和模型链接、真实 OOXML 部件及页码、真实多页 PDF、跨页表头设置、恶意脚本和外链零 HTTP 请求、无引擎失败、非法 HTML、输入别名拒绝、取消与旧输出保留。真实 PDF 测试需要已准备的固定 Playwright 与 Chromium；模块不存在时该项跳过，其余测试继续运行。
+
+浏览器预设测试的输入按[批量导出示例](document-delivery.md#构建后批量导出示例)生成。额外安装了 `pdfplumber` 和可显示中文的字体时，PDF 文字回归会检查长字段、120 行响应示例、65 个模型字段、精确数字、首页利用和续页表头。`pdfplumber` 仅用于测试，缺失时跳过这项文本提取检查。
 
 结构和文字检查不能代替最终视觉检查。使用 Word 或已准备的 LibreOffice 打开 DOCX，使用 PDF 阅读器打开 PDF，检查中文字体、重复表头、长代码、跨页表格和目录跳转。本机缺少 Office/LibreOffice/Poppler 时，应明确保留视觉验证边界，不能将 ZIP/XML 或 PDF 头检查描述为已通过最终视觉门禁。

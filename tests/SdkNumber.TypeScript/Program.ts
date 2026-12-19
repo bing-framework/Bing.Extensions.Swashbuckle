@@ -1,4 +1,4 @@
-import { NumberClient, ExactPayload, PrecisionError, ApiException } from "__GENERATED_CLIENT__";
+import { NumberClient, ExactPayload, PrecisionError, ApiException, LedgerChange, CounterChange, ChargeChange } from "__GENERATED_CLIENT__";
 import { createNumberFetch, FetchLike, NumberPlan, NumberWireError, rewriteJson } from "__NUMBER_WIRE__";
 
 declare const process: { argv: string[]; exitCode: number };
@@ -18,10 +18,15 @@ const arrayType: Equal<ExactPayload["signedValues"][number], string> = true;
 const dictionaryType: Equal<ExactPayload["amountsByKey"][string], string> = true;
 const nullableType: Equal<ExactPayload["nullableSigned"], string | null | undefined> = true;
 const errorType: Equal<PrecisionError["code"], string> = true;
+const adjustmentType: Equal<ExactPayload["adjustment"], LedgerChange | null | undefined> = true;
+const ledgerDeltaType: Equal<LedgerChange["delta"], string> = true;
+const counterRevisionType: Equal<CounterChange["revision"], string> = true;
+const chargeFeeType: Equal<ChargeChange["fee"], string> = true;
 const signedValues = ["9007199254740990", "9007199254740991", "9007199254740992", "9007199254740993", "-9007199254740990", "-9007199254740991", "-9007199254740992", "-9007199254740993", "-9223372036854775808", "9223372036854775807"];
 const cases: string[] = [];
 const exchanges: { request: string; response: string; status: number; numberWireHeader: string | null; path: string; pathId: string | null; pathRoute: string | null }[] = [];
 const payloadPointer = "/components/schemas/ExactPayload";
+const adjustmentPointer = payloadPointer + "/properties/adjustment";
 function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 function pointer(kind: string): string { return payloadPointer + "/properties/" + (kind === "int64" ? "signed" : kind === "uint64" ? "unsigned" : "amount"); }
 function reject(action: () => unknown, name: string): void {
@@ -51,6 +56,9 @@ function checkPayload(value: ExactPayload, expected: ExactPayload): void {
   for (const [key, text] of Object.entries(expected.amountsByKey)) check(typeof value.amountsByKey[key] === "string" && value.amountsByKey[key] === text, "Dictionary leaf changed: " + key);
   check(typeof value.shared?.signed === "string" && value.shared.signed === expected.shared?.signed && value.otherShared?.signed === expected.otherShared?.signed, "Shared reference leaves changed");
   check(value.label === expected.label && value.ratio === expected.ratio, "Ordinary fields changed");
+  if (expected.adjustment !== undefined)
+    check(JSON.stringify(value.adjustment) === JSON.stringify(expected.adjustment), "Adjustment discriminator changed: " + JSON.stringify(value.adjustment));
+  else check(value.adjustment == null, "Unexpected adjustment field: " + JSON.stringify(value.adjustment));
 }
 function checkWire(exchange: typeof exchanges[number], expected: ExactPayload): void {
   check(exchange.status === 200 && exchange.numberWireHeader === "native-number", "Wire status/business header");
@@ -59,12 +67,50 @@ function checkWire(exchange: typeof exchanges[number], expected: ExactPayload): 
   checkPayload(JSON.parse(rewriteJson(exchange.request, plan, payloadPointer, "response")) as ExactPayload, expected);
   checkPayload(JSON.parse(rewriteJson(exchange.response, plan, payloadPointer, "response")) as ExactPayload, expected);
 }
+function discriminatorCodec(): void {
+  const counterRequest = '{"delta":"9223372036854775807","kind":"counter","revision":"18446744073709551615","extension":{"raw":9223372036854775807}}';
+  check(rewriteJson(counterRequest, plan, adjustmentPointer, "request") ===
+    '{"delta":9223372036854775807,"kind":"counter","revision":18446744073709551615,"extension":{"raw":9223372036854775807}}', "counter request");
+  cases.push("discriminator-counter-request-order-independent");
+  const counterResponse = '{"extension":{"raw":9223372036854775807},"revision":18446744073709551615,"delta":9223372036854775807,"kind":"counter"}';
+  check(rewriteJson(counterResponse, plan, adjustmentPointer, "response") ===
+    '{"extension":{"raw":9223372036854775807},"revision":"18446744073709551615","delta":"9223372036854775807","kind":"counter"}', "counter response");
+  cases.push("discriminator-counter-response-order-independent");
+  check(rewriteJson('{"kind":"charge","delta":"12345678901234567890.12345678","fee":"0.1"}', plan, adjustmentPointer, "request") ===
+    '{"kind":"charge","delta":12345678901234567890.12345678,"fee":0.1}', "charge request");
+  cases.push("discriminator-charge-request-exact-decimal");
+  check(rewriteJson('{"kind":"charge","delta":12345678901234567890.12345678,"fee":0.1}', plan, adjustmentPointer, "response") ===
+    '{"kind":"charge","delta":"12345678901234567890.12345678","fee":"0.1"}', "charge response");
+  cases.push("discriminator-charge-response-exact-decimal");
+  check(rewriteJson('{"kind":"counter","delta":"1","revision":"1","fee":null}', plan, adjustmentPointer, "request") ===
+    '{"kind":"counter","delta":1,"revision":1}', "inactive request null");
+  cases.push("discriminator-request-inactive-null-ignored");
+  check(JSON.parse(rewriteJson('{"\\u006bind":"counter","delta":"1","revision":"1"}', plan, adjustmentPointer, "request")).kind === "counter", "escaped tag key");
+  cases.push("discriminator-escaped-tag-key");
+  for (const [input, name] of [
+    ['{"delta":"1","revision":"1"}', "missing-tag"],
+    ['{"kind":1,"delta":"1","revision":"1"}', "non-string-tag"],
+    ['{"kind":null,"delta":"1","revision":"1"}', "null-tag"],
+    ['{"kind":"other","delta":"1","revision":"1"}', "unknown-tag"],
+    ['{"kind":"counter","delta":"1","revision":"1","fee":"0.1"}', "inactive-request-field"],
+    ['{"kind":"counter","delta":1,"revision":1,"fee":null}', "inactive-response-null"],
+    ['{"kind":"counter","delta":"1"}', "counter-missing-revision"],
+    ['{"kind":"charge","delta":"0.1"}', "charge-missing-fee"],
+    ['{"kind":"charge","delta":"0.1","fee":"0.1","revision":"1"}', "charge-inactive-revision"]
+  ] as const) {
+    const direction = name === "inactive-response-null" ? "response" : "request";
+    reject(() => rewriteJson(input, plan, adjustmentPointer, direction), "discriminator-" + name);
+  }
+  cases.push("discriminator-counter-and-charge-codec");
+}
+
 async function codec(): Promise<void> {
   const directional = "/components/schemas/DirectionalPayload";
   check(rewriteJson('{"requestOnly":"9223372036854775807","responseOnly":null}', plan, directional, "request") === '{"requestOnly":9223372036854775807}', "Request must omit readOnly");
   cases.push("directional-readonly-request-omission");
   check(rewriteJson('{"responseOnly":18446744073709551615,"requestOnly":null}', plan, directional, "response") === '{"responseOnly":"18446744073709551615"}', "Response must omit writeOnly");
   cases.push("directional-writeonly-response-omission");
+  reject(() => rewriteJson('{"responseOnly":18446744073709551614,"requestOnly":null}', plan, directional, "response"), "directional-response-number-enum-rejects-adjacent-uint64");
   reject(() => rewriteJson("{}", plan, directional, "request"), "directional-request-required");
   reject(() => rewriteJson("{}", plan, directional, "response"), "directional-response-required");
   for (const vector of vectors.equivalents) {
@@ -100,6 +146,7 @@ async function codec(): Promise<void> {
   reject(() => rewriteJson("1", enumPlan, "/enum", "response"), "nullable-enum-rejects-outside-set");
   enumPlan.schemas["/enum"].enum = ["0"];
   reject(() => rewriteJson("null", enumPlan, "/enum", "response"), "nullable-enum-requires-null-member");
+  discriminatorCodec();
   await transport();
   await pathTransport();
 }
@@ -113,22 +160,69 @@ async function pathTransport(): Promise<void> {
   // Put the template first so a list-order implementation cannot satisfy static priority.
   const routed = withRoutes([template, route("/dispatch/{id}", "GET", ["id"]), staticRoute, dottedStaticRoute, route("/literal/a.b", "GET")]);
   let requests = 0;
-  const adapted = createNumberFetch(routed, async (_, init) => {
+  let lastInput: unknown;
+  let lastBody: string | null = null;
+  const adapted = createNumberFetch(routed, async (input, init) => {
     requests++;
+    lastInput = input;
+    lastBody = init?.body == null ? null : String(init.body);
     if (init?.body != null) check(init.body === '{"requestOnly":9223372036854775807}', "Template request numeric wire");
     return new Response('{"responseOnly":18446744073709551615}', { headers: { "Content-Type": "application/json" } });
   });
   const options: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"requestOnly":"9223372036854775807"}' };
-  for (const id of ["42", "slug_Ab-~9", "release.v1", "a..b", ".leading", "trailing.", "..."]) {
-    const response = await adapted("http://number.test/dispatch/" + id + "?ordinary=query", options);
+  const unicodeValues = ["订单-42.é", "é", "中文.发布", "😀", "a😀b.é"];
+  for (const id of ["42", "slug_Ab-~9", "release.v1", "a..b", ".leading", "trailing.", "...", ...unicodeValues]) {
+    const input = "http://number.test/dispatch/" + id + "?ordinary=query";
+    const response = await adapted(input, options);
     check(await response.text() === '{"responseOnly":"18446744073709551615"}', "Template response numeric adaptation");
+    check(lastInput === input, "Accepted request input must not be rewritten");
     cases.push("path-template-safe-segment:" + id);
   }
+  // decodeURIComponent runs exactly once per whole segment; encoded safe characters
+  // and encoded non-ASCII values must reach the same decoded route value.
+  for (const [raw, decoded] of [["%61", "a"], ["a%2Eb", "a.b"], ["%E8%AE%A2%E5%8D%95-42.%C3%A9", "订单-42.é"], ["%F0%9F%98%80", "😀"], ["%C3%A9", "é"]]) {
+    const input = "http://number.test/dispatch/" + raw + "?ordinary=query";
+    const response = await adapted(input, options);
+    check(await response.text() === '{"responseOnly":"18446744073709551615"}', "Encoded template response numeric adaptation: " + raw);
+    check(lastInput === input, "Accepted encoded request input must not be rewritten: " + raw);
+    cases.push("path-template-percent-encoded-segment:" + decoded);
+  }
   check(await (await adapted("http://number.test/dispatch/static", { method: "POST" })).text() === '{"responseOnly":"18446744073709551615"}', "Static route selected before template");
+  check(lastBody === null, "Static route must not require the template request body");
   cases.push("path-static-priority-before-template");
   check(await (await adapted("http://number.test/dispatch/static.v1", { method: "POST" })).text() === '{"responseOnly":"18446744073709551615"}', "Dotted static route selected before template");
+  check(lastBody === null, "Dotted static route must not require the template request body");
   cases.push("path-dotted-static-priority-before-template");
+  for (const raw of ["%73tatic", "%73tatic.v1"]) {
+    check(await (await adapted("http://number.test/dispatch/" + raw, { method: "POST" })).text() === '{"responseOnly":"18446744073709551615"}', "Percent-encoded static route selected before template: " + raw);
+    check(lastBody === null, "Decoded static route must not use template request adaptation: " + raw);
+    cases.push("path-percent-encoded-static-priority:" + raw);
+  }
+  const unicodeStaticPlan = withRoutes([route("/dispatch/{id}", "POST", ["id"]), { ...route("/dispatch/订单-42.é"), requestSchema: null }]);
+  let unicodeStaticBody: string | null = null;
+  const unicodeStatic = createNumberFetch(unicodeStaticPlan, async (_, init) => {
+    unicodeStaticBody = init?.body == null ? null : String(init.body);
+    return new Response('{"responseOnly":18446744073709551615}', { headers: { "Content-Type": "application/json" } });
+  });
+  for (const raw of ["订单-42.é", "%E8%AE%A2%E5%8D%95-42.%C3%A9"]) {
+    check(await (await unicodeStatic("http://number.test/dispatch/" + raw, { method: "POST" })).text() === '{"responseOnly":"18446744073709551615"}', "Unicode static priority: " + raw);
+    check(unicodeStaticBody === null, "Unicode static route must not use template request adaptation: " + raw);
+    cases.push("path-unicode-static-priority:" + raw);
+  }
+  // A trailing-slash static path and a whole-segment template may coexist with the same method.
+  const trailingPlan = withRoutes([route("/dispatch/{id}", "POST", ["id"]), { ...route("/dispatch/"), requestSchema: null }]);
+  let trailingBody: string | null = null;
+  const trailing = createNumberFetch(trailingPlan, async (_, init) => {
+    trailingBody = init?.body == null ? null : String(init.body);
+    return new Response('{"responseOnly":18446744073709551615}', { headers: { "Content-Type": "application/json" } });
+  });
+  check(await (await trailing("http://number.test/dispatch/", { method: "POST" })).text() === '{"responseOnly":"18446744073709551615"}', "Trailing static route selected");
+  check(trailingBody === null, "Trailing static route must not use template request adaptation");
+  check(await (await trailing("http://number.test/dispatch/item", options)).text() === '{"responseOnly":"18446744073709551615"}', "Template route beside trailing static");
+  check(trailingBody === '{"requestOnly":9223372036854775807}', "Template route beside trailing static must adapt request");
+  cases.push("path-trailing-static-and-template-same-method");
   await adapted("http://number.test/dispatch/read", { method: "GET" });
+  await adapted("http://number.test/dispatch/%E4%B8%AD%E6%96%87", { method: "GET" });
   await adapted("http://number.test/literal/a.b", { method: "GET" });
   cases.push("path-method-dispatch-and-legacy-static-plan");
   // URL and Request may erase dot segments before the adapter sees the input.
@@ -139,7 +233,10 @@ async function pathTransport(): Promise<void> {
   await adapted(new Request("http://number.test/dispatch/./release.v1"));
   cases.push("path-pre-normalized-request-observable-dotted-value");
   const before = requests;
-  for (const suffix of ["", ".", "..", "%61", "%2F", "%2e%2e", "a%2Eb", "a%252Eb", "bad value", "中文", "a/b", "a\\b", "a/../good", "a/./good", "good#fragment", "go\nod", "go\tod"])
+  const unsafe = ["", ".", "..", "%2e", "%2E", "%2e%2e", "%2F", "%2f", "%5C", "%5c", "%7B", "%7D", "a%7Bb%7D",
+    "%252E", "a%252Eb", "%25", "%", "%ZZ", "bad value", "%20", "a/b", "a\\b", "a/../good", "a/./good",
+    "good#fragment", "go\nod", "go\tod", "%00", "%0A", "%E4%B8", "%C0%AF", "\u00A0", "%C2%A0", "\u2028", "%EF%BB%BF"];
+  for (const suffix of unsafe)
     await rejectAsync(() => adapted("http://number.test/dispatch/" + suffix, options), "path-unsafe-or-missing-segment:" + suffix.replace(/\s/g, "_"));
   await rejectAsync(() => adapted("http://number.test/prefix/dispatch/id", options), "path-template-full-path-required");
   await rejectAsync(() => adapted("http://number.test/dispatch/id", { ...options, method: "DELETE" }), "path-template-method-required");
@@ -152,12 +249,24 @@ async function pathTransport(): Promise<void> {
     [route("/{entity}/me", "POST", ["entity"]), route("/books/{id}", "POST", ["id"])],
     [route("/dispatch/{id}", "POST", ["id"]), route("/dispatch/{slug}", "GET", ["slug"])]
   ]) reject(() => createNumberFetch(withRoutes([left, right])), "path-plan-rejects-overlapping-or-renamed-template");
-  for (const literal of ["ending.a", "a..b", ".leading", "trailing.", "..."])
+  for (const literal of ["ending.a", "a..b", ".leading", "trailing.", "...", "ending%2Ea", "%2Eleading"])
     reject(() => createNumberFetch(withRoutes([route("/{entity}/" + literal, "POST", ["entity"]), route("/fixed/{id}", "POST", ["id"])])), "path-plan-rejects-dotted-template-overlap:" + literal);
   for (const invalid of [route("/dispatch/{id}"), route("/dispatch/{id}", "POST", ["other"]), route("/dispatch/{id}", "POST", ["id", "id"]),
-    route("/dispatch/prefix-{id}", "POST", ["id"]), route("/dispatch/{id}/{id}", "POST", ["id"]), route("/dispatch/%61", "POST"),
+    route("/dispatch/prefix-{id}", "POST", ["id"]), route("/dispatch/{id}/{id}", "POST", ["id"]),
+    route("/dispatch/%2F", "POST"), route("/dispatch/%5C", "POST"), route("/dispatch/%7Bid%7D", "POST"),
+    route("/dispatch/%2E%2E", "POST"), route("/dispatch/%20", "POST"), route("/dispatch/a%00b", "POST"),
+    route("/dispatch/%E4%B8", "POST"), route("/dispatch/%", "POST"), route("/dispatch/%ZZ", "POST"), route("/dispatch/%25", "POST"),
+    route("/dispatch/%EF%BB%BF", "POST"),
     route("/dispatch/static", "POST", ["id"]), route("/dispatch/{id}", "POST", [])])
     reject(() => createNumberFetch(withRoutes([invalid])), "path-plan-rejects-invalid-template-metadata-or-literal");
+  // Duplicate detection uses the decoded path, while the method remains part of identity.
+  reject(() => createNumberFetch(withRoutes([route("/dispatch/a", "GET"), route("/dispatch/%61", "GET")])), "path-plan-rejects-decoded-duplicate");
+  reject(() => createNumberFetch(withRoutes([route("/dispatch/订单", "GET"), route("/dispatch/%E8%AE%A2%E5%8D%95", "GET")])), "path-plan-rejects-decoded-unicode-duplicate");
+  createNumberFetch(withRoutes([route("/dispatch/a", "GET"), route("/dispatch/%61", "POST")]));
+  cases.push("path-plan-allows-same-decoded-path-different-method");
+  createNumberFetch(withRoutes([route("/dispatch/%61", "GET")]));
+  createNumberFetch(withRoutes([route("/dispatch/{id}", "GET", ["id"]), route("/dispatch/%73tatic", "GET")]));
+  cases.push("path-plan-decodes-percent-encoded-literal");
   createNumberFetch(withRoutes([route("/{entity}/me", "GET", ["entity"]), route("/books/{id}", "POST", ["id"])]));
   createNumberFetch(withRoutes([route("/{entity}/ending;a", "POST", ["entity"]), route("/books/{id}", "POST", ["id"])]));
   createNumberFetch(withRoutes([route("/{entity}/ending.a", "GET", ["entity"]), route("/books/{id}", "POST", ["id"])]));
@@ -228,28 +337,47 @@ async function http(): Promise<void> {
   };
   const adapted = createNumberFetch(plan, inner);
   const client = new NumberClient(base, { fetch: adapted });
-  for (const id of ["42", "slug_Ab-~9", "release.v1", "a..b", ".leading", "trailing.", "..."]) {
+  const decodeId = (value: string | null): string => value == null ? "" : decodeURIComponent(value);
+  const itemPath = (id: string): string => "/v1/number/items/" + encodeURIComponent(id);
+  const unicodeIds = ["订单-42.é", "é", "中文.发布", "😀", "a😀b.é"];
+  for (const id of ["42", "slug_Ab-~9", "release.v1", "a..b", ".leading", "trailing.", "...", ...unicodeIds]) {
     const item = await client.item({ requestOnly: "9223372036854775807" }, id);
     const exchange = exchanges[exchanges.length - 1];
     check(item.responseOnly === "18446744073709551615" && item.requestOnly == null, "Template generated DTO roundtrip");
-    check(exchange.path === "/v1/number/items/" + id && exchange.pathId === id && exchange.pathRoute === "template", "Template route/header identity");
+    check(exchange.path === itemPath(id) && decodeId(exchange.pathId) === id && exchange.pathRoute === "template", "Template route/header identity");
     check(exchange.request === '{"requestOnly":9223372036854775807}' && exchange.response === '{"responseOnly":18446744073709551615}', "Template native numeric wire");
+    if (/[^\x00-\x7F]/.test(id)) check(/\/v1\/number\/items\/.*%[0-9A-F]{2}/.test(exchange.path), "Unicode generated path must be percent encoded on the wire");
     cases.push("http-template-generated-client:" + id);
   }
   check((await client.readItem("42")).responseOnly === "18446744073709551615" && exchanges[exchanges.length - 1].pathRoute === "template", "Template GET method");
   cases.push("http-template-get-generated-client");
-  check((await client.readItem("release.v1")).responseOnly === "18446744073709551615" && exchanges[exchanges.length - 1].pathId === "release.v1", "Dotted template GET method");
+  check((await client.readItem("release.v1")).responseOnly === "18446744073709551615" && decodeId(exchanges[exchanges.length - 1].pathId) === "release.v1", "Dotted template GET method");
   cases.push("http-dotted-template-get-generated-client");
-  check((await client.staticItem()).responseOnly === "18446744073709551615" && exchanges[exchanges.length - 1].pathRoute === "static" && exchanges[exchanges.length - 1].pathId === "static", "Static route priority");
+  for (const id of ["订单-42.é", "é", "😀"]) {
+    check((await client.readItem(id)).responseOnly === "18446744073709551615", "Unicode template GET method: " + id);
+    const exchange = exchanges[exchanges.length - 1];
+    check(exchange.path === itemPath(id) && decodeId(exchange.pathId) === id && exchange.pathRoute === "template", "Unicode GET route/header identity: " + id);
+    check(/\/v1\/number\/items\/.*%[0-9A-F]{2}/.test(exchange.path), "Unicode GET path must be percent encoded on the wire: " + id);
+    cases.push("http-unicode-template-get-generated-client:" + id);
+  }
+  check((await client.staticItem()).responseOnly === "18446744073709551615" && exchanges[exchanges.length - 1].pathRoute === "static" && decodeId(exchanges[exchanges.length - 1].pathId) === "static", "Static route priority");
   check(exchanges[exchanges.length - 1].request === "", "Static route must not require the template request body");
   cases.push("http-static-priority-generated-client");
-  check((await client.dottedStaticItem()).responseOnly === "18446744073709551615" && exchanges[exchanges.length - 1].pathRoute === "static" && exchanges[exchanges.length - 1].pathId === "static.v1", "Dotted static route priority");
+  check((await client.dottedStaticItem()).responseOnly === "18446744073709551615" && exchanges[exchanges.length - 1].pathRoute === "static" && decodeId(exchanges[exchanges.length - 1].pathId) === "static.v1", "Dotted static route priority");
   check(exchanges[exchanges.length - 1].request === "", "Dotted static route must not require the template request body");
   cases.push("http-dotted-static-priority-generated-client");
+  for (const [raw, expected] of [["%73tatic", "static"], ["%73tatic.v1", "static.v1"]]) {
+    const response = await adapted(base + "/v1/number/items/" + raw, { method: "POST" });
+    check((await response.json() as { responseOnly: string }).responseOnly === "18446744073709551615", "Percent-encoded static response: " + raw);
+    const exchange = exchanges[exchanges.length - 1];
+    check(exchange.pathRoute === "static" && decodeId(exchange.pathId) === expected, "Percent-encoded static priority: " + raw);
+    cases.push("http-percent-encoded-static-priority:" + raw);
+  }
   const pathBefore = requests;
   const pathServerBefore = (await (await fetch(base + "/stats")).json() as { requests: number }).requests;
-  for (const id of ["", ".", "..", "a/b", "a%2Fb", "a%2Eb", "a%252Eb", "中文", "bad value", "a/../42"])
-    await rejectAsync(() => client.item({ requestOnly: "9223372036854775807" }, id), "http-template-invalid-id-before-send:" + id);
+  for (const id of ["", ".", "..", "a/b", "a%2Fb", "a%2Eb", "a%252Eb", "a%2E", "bad value", "a\\b", "go\nod", "a\tb", "订单\u0000", "\u00A0", "%7B", "%61"])
+    await rejectAsync(() => client.item({ requestOnly: "9223372036854775807" }, id), "http-template-invalid-id-before-send:" + id.replace(/\s/g, "_"));
+  await rejectAsync(() => adapted(base + "/v1/number/items/%EF%BB%BF", { method: "GET" }), "http-encoded-bom-before-send");
   await rejectAsync(() => client.readItem("static"), "http-static-method-miss-does-not-use-template");
   await rejectAsync(() => client.readItem("static.v1"), "http-dotted-static-method-miss-does-not-use-template");
   check(requests === pathBefore && (await (await fetch(base + "/stats")).json() as { requests: number }).requests === pathServerBefore, "Invalid template variable reached server");
@@ -283,7 +411,21 @@ async function http(): Promise<void> {
   const equivalent = payload("9.007199254740993e15", "-0"); equivalent.amount = "100.00e-2"; equivalent.unsigned = "18446744073709551615.0"; equivalent.responseMode = "equivalent";
   const canonical = payload("9007199254740993", "0"); canonical.amount = "1"; canonical.responseMode = "equivalent";
   checkPayload(await client.echo(equivalent), canonical); checkWire(exchanges[exchanges.length - 1], canonical); cases.push("http-integral-fraction-exponent-equivalence");
+  const counter = payload("0", null);
+  const counterAdjustment: CounterChange = { kind: "counter", delta: "9223372036854775807", revision: "18446744073709551615" };
+  counter.adjustment = counterAdjustment;
+  const counterExpected = JSON.parse(JSON.stringify(counter)) as ExactPayload;
+  checkPayload(await client.echo(counter), counterExpected); checkWire(exchanges[exchanges.length - 1], counterExpected);
+  cases.push("http-discriminator-counter-roundtrip");
+  const charge = payload("0", null);
+  const chargeAdjustment: ChargeChange = { kind: "charge", delta: "12345678901234567890.12345678", fee: "0.1" };
+  charge.adjustment = chargeAdjustment;
+  const chargeExpected = JSON.parse(JSON.stringify(charge)) as ExactPayload;
+  checkPayload(await client.echo(charge), chargeExpected); checkWire(exchanges[exchanges.length - 1], chargeExpected);
+  cases.push("http-discriminator-charge-roundtrip");
   const errorPayload = payload("-9223372036854775808", "9223372036854775807"); errorPayload.forceError = true;
+  const errorAdjustment: ChargeChange = { kind: "charge", delta: "12345678901234567890.12345678", fee: "0.1" };
+  errorPayload.adjustment = errorAdjustment;
   let caught: PrecisionError | undefined;
   try { await client.echo(errorPayload); } catch (error) { caught = error as PrecisionError; }
   check(caught?.code === "9223372036854775807" && caught.detail, "Typed 400 exact code/detail"); checkPayload(caught.detail as ExactPayload, errorPayload);
@@ -300,6 +442,19 @@ async function http(): Promise<void> {
   await rejectAsync(() => client.echo(payload("1\n", null)), "http-generated-client-invalid-text-before-send");
   const ordinaryNumber = payload("0", null); ordinaryNumber.signed = 9007199254740993 as unknown as string;
   await rejectAsync(() => client.echo(ordinaryNumber), "http-generated-client-ordinary-number-before-send");
+  const inactive = payload("0", null);
+  const inactiveAdjustment: LedgerChange = { kind: "counter", delta: "1", revision: "1", fee: "0.1" };
+  inactive.adjustment = inactiveAdjustment;
+  await rejectAsync(() => client.echo(inactive), "http-discriminator-inactive-field-before-send");
+  const missingFee = payload("0", null);
+  const missingFeeAdjustment: LedgerChange = { kind: "charge", delta: "0.1" };
+  missingFee.adjustment = missingFeeAdjustment;
+  await rejectAsync(() => client.echo(missingFee), "http-discriminator-missing-branch-field-before-send");
+  const unknownTag = payload("0", null);
+  const unknownTagAdjustment: LedgerChange = { kind: "other", delta: "1", revision: "1" };
+  unknownTag.adjustment = unknownTagAdjustment;
+  await rejectAsync(() => client.echo(unknownTag), "http-discriminator-unknown-label-before-send");
+  check(requests === before, "Discriminator error label reached transport");
   const serverAfter = (await (await fetch(base + "/stats")).json() as { requests: number }).requests;
   check(requests === before && serverBefore === serverAfter, "Invalid SDK input reached server"); cases.push("http-invalid-sdk-input-server-request-count-zero");
   for (const mode of vectors.responseRejections) {

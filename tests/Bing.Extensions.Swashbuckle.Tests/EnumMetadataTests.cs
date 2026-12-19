@@ -26,6 +26,42 @@ namespace Bing.Extensions.Swashbuckle.Tests;
 
 public sealed class EnumMetadataTests
 {
+    private enum WireValue { First = 1, Second, Third }
+
+    private sealed class WireResolver : ISerializerDataContractResolver
+    {
+        public DataContract Contract { get; set; }
+        public DataContract GetDataContractForType(Type type) => Contract;
+    }
+
+    private static OpenApiSchema WireSchema(DataContract contract)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddControllers();
+        services.AddSwaggerEx(o => o.AddSwaggerGenAction = g => g.UseInlineDefinitionsForEnums());
+        services.AddSingleton<ISerializerDataContractResolver>(new WireResolver { Contract = contract });
+        using var provider = services.BuildServiceProvider();
+        return GenerateSchema<WireValue>(provider);
+    }
+
+    [Fact]
+    public void Custom_string_enum_compares_decoded_values_and_preserves_case()
+    {
+        var schema = WireSchema(DataContract.ForPrimitive(typeof(WireValue), DataType.String, null,
+            value => (WireValue)value switch { WireValue.First => "\"a\"", WireValue.Second => "\"\\u0061\"", _ => "\"A\"" }));
+        Assert.Equal(new[] { "a", "A" }, schema.Enum.Cast<OpenApiString>().Select(x => x.Value));
+    }
+
+    [Fact]
+    public void Legacy_enum_preserves_explicit_subset_and_order()
+    {
+#pragma warning disable CS0618 // 专门验证旧版解析器传入的显式值列表。
+        var schema = WireSchema(DataContract.ForPrimitive(typeof(WireValue), DataType.Integer, "int32", new object[] { 3, 1, 3 }));
+#pragma warning restore CS0618
+        Assert.Equal(new[] { 3, 1 }, schema.Enum.Cast<OpenApiInteger>().Select(x => x.Value));
+    }
+
     [Theory]
     [InlineData(typeof(ByteValue), "255")]
     [InlineData(typeof(SByteValue), "-128")]

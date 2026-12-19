@@ -153,7 +153,7 @@ namespace Bing.Samples.Api.Controllers
         /// 名称
         /// </summary>
         [Required]
-        public string Name { get; set; }
+        public string Name { get; set; } = string.Empty;
 
         /// <summary>
         /// 值

@@ -260,6 +260,67 @@ public sealed class ExportTests : IDisposable
         Assert.Contains("## POST /items", File.ReadAllText(Path.Combine(_directory, "openapi-v1.md")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reading_preset_keeps_examples_and_does_not_change_json_or_yaml(bool v2)
+    {
+        using var services = Services(new Provider(Document()));
+        async Task Export(string folder, bool reading) => await services.ExportSwaggerAsync(options =>
+        {
+            options.OutputDirectory = Path.Combine(_directory, folder);
+            options.DocumentNames.Add("v1");
+            options.SerializeAsV2 = v2;
+            if (reading) options.Preset = SwaggerExportPreset.Reading;
+        });
+        await Export("default", false);
+        await Export("reading", true);
+        string Read(string folder, string extension) =>
+            File.ReadAllText(Path.Combine(_directory, folder, "openapi-v1." + extension));
+        foreach (var extension in new[] { "json", "yaml" })
+            Assert.Equal(Read("default", extension), Read("reading", extension));
+        foreach (var extension in new[] { "md", "html" })
+        {
+            Assert.Contains("完整文档与模型定义", Read("default", extension));
+            var reading = Read("reading", extension);
+            Assert.Contains("POST /items", reading);
+            Assert.Contains("preferred", reading);
+            if (!v2) Assert.Contains("other", reading);
+            Assert.DoesNotContain("完整文档与模型定义", reading);
+            Assert.DoesNotContain("18446744073709551615", reading);
+            Assert.DoesNotContain("CreateItem", reading);
+        }
+    }
+
+    [Fact]
+    public void Reading_markdown_preserves_composed_model_links_and_request_examples_without_raw_definitions()
+    {
+        var markdown = SwaggerOfflineRenderer.Markdown("v1", CompositionDocument, SwaggerExportPreset.Reading);
+        Assert.Contains("allOf", markdown);
+        Assert.Contains("base id", markdown);
+        Assert.Contains("#schema-Base", markdown);
+        Assert.DoesNotContain("\"properties\"", markdown);
+        const string body = """
+            {"info":{"title":"Items"},"paths":{"/items":{"post":{"requestBody":{"content":{"application/json":{"example":{"id":18446744073709551615}}}},"responses":{}}}}}
+            """;
+        var request = SwaggerOfflineRenderer.Markdown("v1", body, SwaggerExportPreset.Reading);
+        Assert.Contains("18446744073709551615", request);
+        Assert.DoesNotContain("\"requestBody\"", request);
+    }
+
+    [Fact]
+    public async Task Invalid_preset_fails_before_document_build()
+    {
+        var provider = new Provider(Document());
+        using var services = Services(provider);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => services.ExportSwaggerAsync(options =>
+        {
+            options.OutputDirectory = _directory;
+            options.Preset = (SwaggerExportPreset)42;
+        }));
+        Assert.Null(provider.LastRequest);
+    }
+
     [Fact]
     public async Task Swagger2_uses_single_examples_and_transform_does_not_mutate_provider_document()
     {

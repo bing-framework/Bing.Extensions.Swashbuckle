@@ -114,7 +114,7 @@ def export(options):
     try:
         check_cancel()
         source_text = read_limited(source, MAX_INPUT_BYTES, "HTML input").decode("utf-8-sig", errors="strict")
-        root, title = parse_reading(source_text)
+        root, title = parse_reading(source_text, options.preset)
         check_cancel()
         font_data = None
         if options.font_file:
@@ -143,7 +143,7 @@ def export(options):
         # filesystem operation. Failure and cancellation never truncate old output.
         with temporary.open("rb+") as result:
             os.fsync(result.fileno())
-        report.update({"output": str(output), "bytes": size, "title": title,
+        report.update({"output": str(output), "bytes": size, "title": title, "preset": options.preset,
                        "format": output.suffix.lower()[1:], "paper": options.paper, "landscape": options.landscape})
         check_cancel()
         os.replace(temporary, output)
@@ -161,6 +161,8 @@ def main(argv=None):
     parser.add_argument("input", help="UTF-8 offline .html/.htm input")
     parser.add_argument("--output", "-o", required=True, help="Destination .pdf or .docx (atomically replaced on success)")
     parser.add_argument("--paper", choices=PAPER_TWIPS, default="A4")
+    parser.add_argument("--preset", choices=("full", "reading"), default="full",
+                        help="Keep the input content or omit marked raw definitions and the full appendix")
     parser.add_argument("--landscape", action="store_true")
     parser.add_argument("--font-name", default="Microsoft YaHei", help="Font family for PDF and DOCX")
     parser.add_argument("--font-file", help="Explicit PDF font file; embedded as data, no source assets are loaded")

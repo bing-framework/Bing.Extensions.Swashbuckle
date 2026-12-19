@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using System.Collections.Concurrent;
 using Bing.Swashbuckle;
 using Bing.Swashbuckle.Core.Authorization;
@@ -21,20 +22,20 @@ internal sealed class TestApplication : IAsyncDisposable
     public const string UserName = "swagger-user";
     public const string Password = "swagger-password";
 
-    private readonly TestServer _server;
+    private readonly IHost _server;
 
-    private TestApplication(TestServer server, TestSwaggerAuthorizationSessionStore sessionStore)
+    private TestApplication(IHost server, TestSwaggerAuthorizationSessionStore sessionStore)
     {
         _server = server;
         SessionStore = sessionStore;
-        Client = server.CreateClient();
+        Client = server.GetTestClient();
     }
 
     public HttpClient Client { get; }
 
     public TestSwaggerAuthorizationSessionStore SessionStore { get; }
 
-    public IServiceProvider Services => _server.Host.Services;
+    public IServiceProvider Services => _server.Services;
 
     public static TestApplication Start(
         string routePrefix = "swagger",
@@ -49,7 +50,7 @@ internal sealed class TestApplication : IAsyncDisposable
         if (!useDefaultSessionStore)
             sessionStore ??= new TestSwaggerAuthorizationSessionStore();
 
-        var builder = new WebHostBuilder()
+        var builder = new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
             .ConfigureServices(services =>
             {
                 services.AddControllers().AddApplicationPart(typeof(TestApplication).Assembly);
@@ -84,9 +85,9 @@ internal sealed class TestApplication : IAsyncDisposable
                 app.UseAuthorization();
                 app.UseSwaggerEx();
                 app.UseEndpoints(endpoints => endpoints.MapControllers());
-            });
+            }));
 
-        return new TestApplication(new TestServer(builder), sessionStore);
+        return new TestApplication(builder.Start(), sessionStore);
     }
 
     public ValueTask DisposeAsync()

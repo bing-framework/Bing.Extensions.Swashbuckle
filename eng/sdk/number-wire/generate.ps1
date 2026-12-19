@@ -1,4 +1,7 @@
-param([string] $ArtifactDirectory = 'artifacts/continuation-20261203/sdk-number')
+param(
+    [string] $ArtifactDirectory = 'artifacts/continuation-20261203/sdk-number',
+    [string] $InputDocument = 'tests/SdkNumber.Fixture/numeric.openapi.json'
+)
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 Push-Location $taskRoot
@@ -15,7 +18,7 @@ try {
     }
     $taskGenerated = Join-Path $taskOutput 'generated'
     New-Item -ItemType Directory -Force -Path $taskGenerated | Out-Null
-    $taskInput = Join-Path $taskRoot 'tests/SdkNumber.Fixture/numeric.openapi.json'
+    $taskInput = (Resolve-Path -LiteralPath $InputDocument).Path
     $taskMapping = Join-Path $taskRoot 'tests/SdkNumber.Fixture/mapping.json'
     $taskView = Join-Path $taskOutput 'internal-dto.openapi.json'
     & python (Join-Path $PSScriptRoot 'project.py') --input $taskInput --mapping $taskMapping --output $taskView --plan (Join-Path $taskOutput 'number-plan.json') --report (Join-Path $taskOutput 'projection.json')

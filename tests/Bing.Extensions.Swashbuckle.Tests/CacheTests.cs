@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using System.Globalization;
 using System.Text.Json;
 using Bing.Swashbuckle;
@@ -128,7 +129,7 @@ public class CacheTests
     public async Task Http_middleware_uses_async_cache_and_PreSerializeFilters_do_not_leak()
     {
         var count = new GenerationCounter();
-        using var server = new TestServer(new WebHostBuilder().ConfigureServices(services =>
+        using var server = new HostBuilder().ConfigureWebHost(web => web.UseTestServer().ConfigureServices(services =>
         {
             services.AddControllers().AddApplicationPart(typeof(AuthorizationTestController).Assembly);
             services.AddSwaggerGen(options => options.DocumentFilter<CountingFilter>(count));
@@ -136,8 +137,8 @@ public class CacheTests
         }).Configure(app => app.UseSwagger(options => options.PreSerializeFilters.Add((document, request) =>
         {
             if (request.Headers.TryGetValue("X-Title", out var title)) document.Info.Title = title;
-        }))));
-        using var client = server.CreateClient();
+        })))).Start();
+        using var client = server.GetTestClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/swagger/v1/swagger.json");
         request.Headers.Add("X-Title", "first-request");
         using var first = await client.SendAsync(request);
@@ -147,7 +148,8 @@ public class CacheTests
         Assert.Equal(1, count.Calls);
     }
 
-    internal static ServiceProvider CreateServices(GenerationCounter count, MutableDescriptions descriptions = null, Action<SwaggerGenOptions> configure = null)
+    internal static ServiceProvider CreateServices(GenerationCounter count, MutableDescriptions descriptions = null,
+        Action<SwaggerGenOptions> configure = null, Action<IServiceCollection> customize = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -161,6 +163,7 @@ public class CacheTests
             configure?.Invoke(options);
         });
         services.AddSwaggerCaching();
+        customize?.Invoke(services);
         return services.BuildServiceProvider();
     }
 

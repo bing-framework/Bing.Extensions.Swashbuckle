@@ -1,6 +1,6 @@
 namespace Bing.Swashbuckle.Aggregation;
 
-/// <summary>显式启用的 OpenAPI 3.0 JSON 合并规则；不会改变独立文档入口。</summary>
+/// <summary>显式启用的 JSON/YAML 合并规则。Swagger 2.0 转为 3.0，3.1 单独合并。</summary>
 public sealed class SwaggerMergeOptions
 {
     public string Title { get; set; } = "Gateway API";
@@ -74,7 +74,7 @@ internal sealed class MergeConfiguration
         MaxDocumentBytes = options.MaxDocumentBytes; Services = routes;
     }
 
-    private static void ValidatePrefix(string value)
+    internal static void ValidatePrefix(string value)
     {
         if (value == null || (value.Length != 0 && (!value.StartsWith('/') || value.EndsWith('/') ||
             value.Contains("//", StringComparison.Ordinal) || value.Split('/').Any(p => p is "." or "..") ||

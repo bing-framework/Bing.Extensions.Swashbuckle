@@ -13,17 +13,63 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
+            3.1.x
+            5.0.x
             6.0.x
             10.0.x
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - name: Test Scalar module
-        run: dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release --logger trx --results-directory artifacts/optional-tests/Scalar
-      - name: Test Aggregation module
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install discovery browser
+        working-directory: tests/browser
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright restore failed.' }
+          npx playwright install chromium
+      - name: Install pinned Scalar UI
+        working-directory: eng/scalar
+        run: npm ci --ignore-scripts
+      - name: Test Scalar in Chromium on four runtimes
+        shell: pwsh
+        run: |
+          $env:BING_SCALAR_BROWSER = (Resolve-Path tests/browser/scalar-compat.cjs).Path
+          $env:BING_SCALAR_SCRIPT = (Resolve-Path eng/scalar/node_modules/@scalar/api-reference/dist/browser/standalone.js).Path
+          $env:BING_SCALAR_EVIDENCE = (New-Item -ItemType Directory -Force artifacts/optional-tests/Scalar).FullName
+          foreach ($legacy in 'true', 'false') {
+            dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release -p:ScalarLegacyTests=$legacy --logger trx --results-directory $env:BING_SCALAR_EVIDENCE
+            if ($LASTEXITCODE -ne 0) { throw "Scalar tests failed (legacy=$legacy)." }
+          }
+          foreach ($major in 3, 5, 6, 10) {
+            foreach ($file in 'result.json', 'Nonce/result.json', 'Hash/result.json') {
+              if (!(Test-Path "$env:BING_SCALAR_EVIDENCE/$major.*/$file")) { throw "Missing Scalar browser result for .NET $major ($file)." }
+            }
+          }
+      - name: Test Knife4j with the official UI in Chromium
+        shell: pwsh
+        run: |
+          $env:BING_KNIFE4J_EVIDENCE = (New-Item -ItemType Directory -Force artifacts/optional-tests/Knife4j).FullName
+          $env:BING_KNIFE4J_BROWSER = (Resolve-Path tests/browser/knife4j.cjs).Path
+          $env:BING_KNIFE4J_JAR = Join-Path $env:RUNNER_TEMP 'knife4j-openapi3-ui-4.5.0.jar'
+          Invoke-WebRequest 'https://repo.maven.apache.org/maven2/com/github/xiaoymin/knife4j-openapi3-ui/4.5.0/knife4j-openapi3-ui-4.5.0.jar' -OutFile $env:BING_KNIFE4J_JAR
+          if ((Get-FileHash $env:BING_KNIFE4J_JAR).Hash -ne '5D50EC693A1FFD5CC3CDC8B924D9A937512FB91854B35C2EDC97436F4DEBDD47') {
+            throw 'Unexpected Knife4j archive checksum.'
+          }
+          dotnet test tests/Bing.Extensions.Swashbuckle.Knife4j.Tests -c Release --logger trx --results-directory $env:BING_KNIFE4J_EVIDENCE
+          if ($LASTEXITCODE -ne 0) { throw 'Knife4j tests failed.' }
+          foreach ($mode in 'Off', 'Nonce', 'Hash') {
+            if (!(Test-Path "$env:BING_KNIFE4J_EVIDENCE/oas31/$mode/result.json")) { throw "Missing Knife4j 3.1 result for $mode." }
+          }
+      - name: Test Aggregation module and browser discovery
+        env:
+          BING_AGGREGATION_BROWSER: ${{ github.workspace }}/tests/browser/aggregation-discovery.cjs
         run: dotnet test tests/Bing.Extensions.Swashbuckle.Aggregation.Tests -c Release --logger trx --results-directory artifacts/optional-tests/Aggregation
       - name: Audit Scalar dependencies
         run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle.Scalar/Bing.Extensions.Swashbuckle.Scalar.csproj artifacts/optional-audit-Scalar.json
+      - name: Audit Knife4j dependencies
+        run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle.Knife4j/Bing.Extensions.Swashbuckle.Knife4j.csproj artifacts/optional-audit-Knife4j.json
       - name: Audit Aggregation dependencies
         run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle.Aggregation/Bing.Extensions.Swashbuckle.Aggregation.csproj artifacts/optional-audit-Aggregation.json
       - name: Pack and verify local optional package consumer

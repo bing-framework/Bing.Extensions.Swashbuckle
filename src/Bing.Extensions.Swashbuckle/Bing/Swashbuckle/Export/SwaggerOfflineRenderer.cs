@@ -19,11 +19,12 @@ internal static class SwaggerOfflineRenderer
     private const int MaxSchemaTypeNodes = 128;
     private const int MaxSchemaTypeDepth = 12;
 
-    public static string Html(string name, string json)
+    public static string Html(string name, string json, SwaggerExportPreset preset = SwaggerExportPreset.Full)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         var title = Text(root.GetProperty("info"), "title");
+        var reading = preset == SwaggerExportPreset.Reading;
         var result = new StringBuilder("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
             .Append(Encode(title)).Append("</title><style>")
             .Append("*{box-sizing:border-box}body{margin:0;background:#f6f8fb;color:#172b4d;font:16px/1.6 system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:32px 20px}header,article,section{background:white;border:1px solid #dce3ec;border-radius:10px;padding:24px;margin-bottom:20px}h1{margin:0;font-size:30px}h2{font-size:21px;overflow-wrap:anywhere}h3{font-size:17px}a{color:#1758a8;overflow-wrap:anywhere}nav ul{padding-left:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f3f8;border-radius:6px;padding:16px;font:13px/1.6 ui-monospace,monospace}summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}.note{color:#52647a}.description{white-space:pre-wrap}details{margin:12px 0}footer{color:#52647a}@media(max-width:600px){main{padding:16px 10px}header,article,section{padding:16px}h1{font-size:24px}}")
@@ -33,12 +34,14 @@ internal static class SwaggerOfflineRenderer
             .Append("</h1><p class=\"note\">文档：").Append(Encode(name)).Append(" · 版本：")
             .Append(Encode(Text(root.GetProperty("info"), "version")))
             .Append("</p><p class=\"description\">").Append(Encode(Text(root.GetProperty("info"), "description")))
-            .Append("</p><p class=\"note\">离线只读文档 · 包含请求、响应、安全声明与示例 · 不执行网络请求</p><nav aria-label=\"接口目录\"><ul>");
+            .Append("</p><p class=\"note\">离线只读文档 · 包含请求、响应与示例 · 不执行网络请求</p><nav aria-label=\"接口目录\"><ul>");
         var operations = Operations(root).ToArray();
         for (var index = 0; index < operations.Length; index++)
             result.Append("<li><a href=\"#operation-").Append(index).Append("\">")
                 .Append(Encode(operations[index].Title)).Append(" — ").Append(Encode(Text(operations[index].Value, "summary"))).Append("</a></li>");
-        result.Append("</ul><a href=\"#schemas\">模型索引</a> · <a href=\"#complete-document\">完整文档与模型定义</a></nav><label for=\"search\">搜索接口、参数和响应</label><input id=\"search\" type=\"search\"><p id=\"search-count\" role=\"status\"></p></header>");
+        result.Append("</ul><a href=\"#schemas\">模型索引</a>");
+        if (!reading) result.Append("<span data-export-raw> · <a href=\"#complete-document\">完整文档与模型定义</a></span>");
+        result.Append("</nav><label for=\"search\">搜索接口、参数和响应</label><input id=\"search\" type=\"search\"><p id=\"search-count\" role=\"status\"></p></header>");
         for (var index = 0; index < operations.Length; index++)
         {
             var operation = operations[index];
@@ -46,8 +49,10 @@ internal static class SwaggerOfflineRenderer
                 .Append("</h2><h3>").Append(Encode(Text(operation.Value, "summary"))).Append("</h3><p class=\"description\">")
                 .Append(Encode(Text(operation.Value, "description"))).Append("</p>");
             AppendHtmlTables(result, root, operation.Path, operation.Value);
-            result.Append("<details><summary>请求、响应与示例定义</summary><pre>")
-                .Append(Encode(operation.Value.GetRawText())).Append("</pre></details></article>");
+            if (!reading)
+                result.Append("<details data-export-raw><summary>请求、响应与示例定义</summary><pre>")
+                    .Append(Encode(operation.Value.GetRawText())).Append("</pre></details>");
+            result.Append("</article>");
         }
         result.Append("<section id=\"schemas\"><h2>模型索引</h2><label for=\"schema-search\">搜索模型和属性</label><input id=\"schema-search\" type=\"search\"><p id=\"schema-count\" role=\"status\"></p>");
         foreach (var schema in Schemas(root))
@@ -57,23 +62,28 @@ internal static class SwaggerOfflineRenderer
             var propertyBudget = int.MaxValue;
             AppendProperties(result, root, resolved, false, ref propertyBudget);
             AppendComposition(result, root, resolved, false);
-            result.Append("<pre>").Append(Encode(schema.Value.GetRawText())).Append("</pre></details>");
+            if (reading) result.Append("</details>");
+            else result.Append("<div data-export-raw><pre>").Append(Encode(schema.Value.GetRawText())).Append("</pre></div></details>");
         }
         result.Append("</section>");
-        result.Append("<section id=\"complete-document\"><h2>完整文档与模型定义</h2><p>引用的 Schema、安全方案及全局配置见下方原始文档。</p><details><summary>展开完整 OpenAPI 文档</summary><pre>")
-            .Append(Encode(json)).Append("</pre></details></section><footer>由 Bing.Extensions.Swashbuckle 生成</footer></main>")
-            .Append("<script>function filter(input,selector,status,suffix){var query=input.value.toLocaleLowerCase(),count=0;document.querySelectorAll(selector).forEach(function(item){item.hidden=item.textContent.toLocaleLowerCase().indexOf(query)<0;if(!item.hidden)count++;});document.getElementById(status).textContent=count+suffix;}[['search','article','search-count',' 个接口'],['schema-search','[data-schema]','schema-count',' 个模型']].forEach(function(settings){var input=document.getElementById(settings[0]);function run(){filter(input,settings[1],settings[2],settings[3]);}input.addEventListener('input',run);run();});document.addEventListener('click',function(event){var link=event.target.closest('a[href^=\"#schema-\"]');if(!link)return;var item=document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1)));if(item){var input=document.getElementById('schema-search');input.value='';input.dispatchEvent(new Event('input'));item.hidden=false;item.open=true;}});</script></body></html>");
+        if (!reading)
+            result.Append("<section id=\"complete-document\"><h2>完整文档与模型定义</h2><p>引用的 Schema、安全方案及全局配置见下方原始文档。</p><details><summary>展开完整 OpenAPI 文档</summary><pre>")
+                .Append(Encode(json)).Append("</pre></details></section>");
+        result.Append("<footer>由 Bing.Extensions.Swashbuckle 生成</footer></main>")
+            .Append("<script>function filter(input,selector,status,suffix){var query=input.value.toLocaleLowerCase(),count=0;document.querySelectorAll(selector).forEach(function(item){item.hidden=item.textContent.toLocaleLowerCase().indexOf(query)<0;if(!item.hidden)count++;});document.getElementById(status).textContent=count+suffix;}[['search','article','search-count',' 个接口'],['schema-search','[data-schema]','schema-count',' 个模型']].forEach(function(settings){var input=document.getElementById(settings[0]);function run(){filter(input,settings[1],settings[2],settings[3]);}input.addEventListener('input',run);run();});document.addEventListener('click',function(event){var operationLink=event.target.closest('a[href^=\"#operation-\"]');if(operationLink){var operation=document.getElementById(decodeURIComponent(operationLink.getAttribute('href').slice(1)));if(operation&&operation.hidden){var search=document.getElementById('search');search.value='';search.dispatchEvent(new Event('input'));}return;}var link=event.target.closest('a[href^=\"#schema-\"]');if(!link)return;var item=document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1)));if(item){var input=document.getElementById('schema-search');input.value='';input.dispatchEvent(new Event('input'));item.hidden=false;item.open=true;}});</script></body></html>");
         return result.ToString();
     }
 
-    public static string Markdown(string name, string json)
+    public static string Markdown(string name, string json, SwaggerExportPreset preset = SwaggerExportPreset.Full)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
+        var reading = preset == SwaggerExportPreset.Reading;
         var result = new StringBuilder("# ").AppendLine(Escape(Text(root.GetProperty("info"), "title")))
             .AppendLine().Append("文档：").AppendLine(Escape(name)).AppendLine()
             .AppendLine(Escape(Text(root.GetProperty("info"), "description"))).AppendLine()
-            .AppendLine("离线只读文档。请求、响应与示例按实际输出保留；引用的模型和安全方案见末尾完整文档。").AppendLine();
+            .AppendLine(reading ? "离线只读文档。请求、响应与示例按实际输出保留；引用的模型见模型索引。"
+                : "离线只读文档。请求、响应与示例按实际输出保留；引用的模型和安全方案见末尾完整文档。").AppendLine();
         foreach (var operation in Operations(root))
         {
             result.Append("## ").AppendLine(Escape(operation.Title)).AppendLine()
@@ -94,6 +104,7 @@ internal static class SwaggerOfflineRenderer
                     .Append("必填：").AppendLine(Required(body));
                 AppendMarkdownContent(result, root, body);
                 result.AppendLine();
+                if (reading) AppendMarkdownExamples(result, body, "请求");
             }
             result.AppendLine().AppendLine("### 响应").AppendLine().AppendLine("| 状态 | 说明 | 媒体类型 / 模型 |").AppendLine("| --- | --- | --- |");
             foreach (var response in Responses(operation.Value))
@@ -104,7 +115,12 @@ internal static class SwaggerOfflineRenderer
                 result.AppendLine(" |");
             }
             result.AppendLine();
-            result.AppendLine(Fence(operation.Value.GetRawText())).AppendLine();
+            if (reading)
+            {
+                foreach (var response in Responses(operation.Value))
+                    AppendMarkdownExamples(result, Resolve(root, response.Value), "响应 " + response.Name);
+            }
+            else result.AppendLine(Fence(operation.Value.GetRawText())).AppendLine();
         }
         result.AppendLine("## 模型索引").AppendLine();
         foreach (var schema in Schemas(root))
@@ -115,9 +131,28 @@ internal static class SwaggerOfflineRenderer
             var propertyBudget = int.MaxValue;
             AppendProperties(result, root, resolved, true, ref propertyBudget);
             AppendComposition(result, root, resolved, true);
-            result.AppendLine(Fence(schema.Value.GetRawText())).AppendLine();
+            if (!reading) result.AppendLine(Fence(schema.Value.GetRawText())).AppendLine();
         }
-        return result.AppendLine("## 完整文档与模型定义").AppendLine().AppendLine(Fence(json)).ToString();
+        if (!reading) result.AppendLine("## 完整文档与模型定义").AppendLine().AppendLine(Fence(json));
+        return result.ToString();
+    }
+
+    private static void AppendMarkdownExamples(StringBuilder result, JsonElement value, string label)
+    {
+        if (value.TryGetProperty("content", out var content))
+        {
+            foreach (var media in content.EnumerateObject())
+                Append(media.Value, label + " " + media.Name);
+        }
+        else Append(value, label); // Swagger 2 的响应示例直接位于 examples。
+
+        void Append(JsonElement source, string title)
+        {
+            foreach (var name in new[] { "example", "examples" })
+                if (source.TryGetProperty(name, out var example))
+                    result.AppendLine().Append("#### ").Append(Escape(title)).AppendLine(" 示例").AppendLine()
+                        .AppendLine(Fence(example.GetRawText())).AppendLine();
+        }
     }
 
     private static void AppendHtmlTables(StringBuilder result, JsonElement root, JsonElement path, JsonElement operation)
@@ -160,7 +195,12 @@ internal static class SwaggerOfflineRenderer
                     if (media.Value.TryGetProperty(exampleName, out var examples))
                         result.Append("<details><summary>示例</summary><pre>").Append(Encode(examples.GetRawText())).Append("</pre></details>");
             }
-        else AppendSchemaLink(result, root, value);
+        else
+        {
+            AppendSchemaLink(result, root, value);
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("examples", out var examples))
+                result.Append("<details><summary>示例</summary><pre>").Append(Encode(examples.GetRawText())).Append("</pre></details>");
+        }
     }
 
     private static void AppendSchemaLink(StringBuilder result, JsonElement root, JsonElement value)

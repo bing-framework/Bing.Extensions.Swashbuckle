@@ -129,7 +129,11 @@ if (!string.IsNullOrWhiteSpace(exportDirectory))
     await app.StartAsync();
     try
     {
-        var files = await app.Services.ExportSwaggerAsync(options => options.OutputDirectory = exportDirectory);
+        var files = await app.Services.ExportSwaggerAsync(options =>
+        {
+            options.OutputDirectory = exportDirectory;
+            options.Preset = builder.Configuration.GetValue<SwaggerExportPreset>("export-preset");
+        });
         foreach (var file in files) Console.WriteLine(file);
     }
     finally

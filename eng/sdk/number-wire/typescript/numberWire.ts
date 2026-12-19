@@ -9,6 +9,19 @@ export interface NumberPlan {
   operations: { method: string; path: string; pathParameters?: string[]; requestSchema: string | null; requestRequired?: boolean; responses: Record<string, string | null> }[];
   budgets: { maxBodyBytes: number; maxDepth: number; maxTokens: number; maxNumberChars: number; maxExponent: number };
 }
+interface BranchLayout {
+  properties?: Record<string, string>;
+  required?: string[];
+  requiredRequest?: string[];
+  requiredResponse?: string[];
+  omitRequest?: string[];
+  omitResponse?: string[];
+  additionalProperties?: string;
+}
+interface Discriminator {
+  propertyName: string;
+  mapping: Record<string, BranchLayout>;
+}
 interface Schema {
   kind?: "int64" | "uint64" | "decimal";
   nullable: boolean;
@@ -22,6 +35,7 @@ interface Schema {
   omitResponse?: string[];
   items?: string;
   additionalProperties?: string;
+  discriminator?: Discriminator;
   minimum?: string;
   maximum?: string;
   exclusiveMinimum?: boolean;
@@ -46,10 +60,10 @@ export class NumberWireError extends Error {
 }
 function reject(message: string): never { throw new NumberWireError(message); }
 function limits(plan: NumberPlan): Limits {
-  if (plan.version !== 1 || plan.contract !== "original-number-wire-client-adapter") reject("Unsupported number wire plan");
+  if ((plan.version !== 1 && plan.version !== 2) || plan.contract !== "original-number-wire-client-adapter") reject("Unsupported number wire plan");
   for (const key of Object.keys(defaults) as (keyof Limits)[])
     if (!Number.isInteger(plan.budgets?.[key]) || plan.budgets[key] < 1 || plan.budgets[key] > defaults[key])
-      reject("Plan budgets must be positive and cannot exceed the version 1 runtime ceilings: " + key);
+      reject("Plan budgets must be positive and cannot exceed the runtime ceilings: " + key);
   return plan.budgets;
 }
 function exact(text: string, budget: Limits): Exact {
@@ -210,12 +224,42 @@ export function rewriteJson(source: string, plan: NumberPlan, schemaPointer: str
     }
     if (schema.type === "object") {
       if (entry.type !== "object") reject("Expected object at " + at);
-      const required = (direction === "request" ? schema.requiredRequest : schema.requiredResponse) ?? schema.required ?? [];
-      const omitted = (direction === "request" ? schema.omitRequest : schema.omitResponse) ?? [];
-      for (const name of required) if (!entry.members!.some(member => member.key === name)) reject("Missing required property at " + at + "/" + name);
-      return "{" + entry.members!.filter(member => !omitted.includes(member.key)).map(member => member.rawKey + ":" + walk(member.value,
-        schema.properties && own(schema.properties, member.key) ? schema.properties[member.key] : schema.additionalProperties,
-        depth + 1, at + "/" + member.key)).join(",") + "}";
+      const members = entry.members!;
+      const union = schema.properties ?? {};
+      let properties = union;
+      let additional = schema.additionalProperties;
+      let required = (direction === "request" ? schema.requiredRequest : schema.requiredResponse) ?? schema.required ?? [];
+      let omitted = (direction === "request" ? schema.omitRequest : schema.omitResponse) ?? [];
+      let tag: string | undefined;
+      if (schema.discriminator) {
+        const discriminator = schema.discriminator;
+        tag = discriminator.propertyName;
+        const tagged = members.find(member => member.key === tag);
+        if (!tagged) reject("Missing discriminator property at " + at + "/" + tag);
+        const token = tagged.value;
+        if (token.type !== "string") reject("Discriminator property must be a string token at " + at + "/" + tag);
+        const label = token.text!;
+        if (!own(discriminator.mapping, label)) reject("Unknown discriminator value at " + at + "/" + tag);
+        const branch = discriminator.mapping[label];
+        properties = branch.properties ?? {};
+        additional = branch.additionalProperties ?? schema.additionalProperties;
+        required = (direction === "request" ? branch.requiredRequest : branch.requiredResponse) ?? branch.required ?? [];
+        omitted = (direction === "request" ? branch.omitRequest : branch.omitResponse) ?? [];
+      }
+      for (const name of required) if (!members.some(member => member.key === name)) reject("Missing required property at " + at + "/" + name);
+      const parts: string[] = [];
+      for (const member of members) {
+        if (tag !== undefined && member.key === tag) { parts.push(member.rawKey + ":" + member.value.raw); continue; }
+        if (omitted.includes(member.key)) continue;
+        if (tag !== undefined && !own(properties, member.key) && own(union, member.key)) {
+          if (direction === "request" && member.value.type === "null") continue;
+          reject("Property belongs to another discriminator branch at " + at + "/" + member.key);
+        }
+        parts.push(member.rawKey + ":" + walk(member.value,
+          own(properties, member.key) ? properties[member.key] : additional,
+          depth + 1, at + "/" + member.key));
+      }
+      return "{" + parts.join(",") + "}";
     }
     if (schema.type === "array") {
       if (entry.type !== "array") reject("Expected array at " + at);
@@ -230,44 +274,64 @@ export function rewriteJson(source: string, plan: NumberPlan, schemaPointer: str
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 type Operation = NumberPlan["operations"][number];
-interface Route { operation: Operation; segments: (string | null)[]; template: boolean }
-const segmentValue = /^[A-Za-z0-9._~-]+$(?![\s\S])/;
-function pathSegments(path: string, template: boolean): { segments: (string | null)[]; names: string[] } {
+interface Route { operation: Operation; segments: (string | null)[]; names: string[]; template: boolean }
+// Each whole segment is decoded exactly once. Plan paths, the visible raw URL
+// path and URL.pathname all go through these same rules, so raw Unicode and a
+// single layer of percent encoding compare as the same decoded segment.
+const forbiddenSegment = /[\p{White_Space}\p{Cc}\p{Cs}\uFEFF]/u;
+const literalShape = /^[A-Za-z0-9._~!$&'()*+,;=:@\u0080-\u{10FFFF}-]*$/u;
+const valueShape = /^[A-Za-z0-9._~\u0080-\u{10FFFF}-]+$/u;
+const templateName = /^\{([A-Za-z0-9_~-]+)\}$(?![\s\S])/;
+function decodeSegment(segment: string): string {
+  try { return decodeURIComponent(segment); }
+  catch { return reject("Invalid percent encoding in an application path segment"); }
+}
+function literalSegment(segment: string): string {
+  const decoded = decodeSegment(segment);
+  if (decoded === "." || decoded === ".." || !literalShape.test(decoded) || forbiddenSegment.test(decoded))
+    reject("Application paths require unambiguous segments without traversal, spaces, controls or separators");
+  return decoded;
+}
+function valueSegment(segment: string): boolean { return valueShape.test(segment); }
+function pathSegments(path: string): { segments: (string | null)[]; names: string[] } {
   if (typeof path !== "string" || !path.startsWith("/") || path.includes("//")) reject("Unambiguous absolute application paths are required");
   const names: string[] = [];
   const segments = path.slice(1).split("/").map(segment => {
-    if (/[{}]/.test(segment)) {
-      const match = /^\{([A-Za-z0-9_~-]+)\}$(?![\s\S])/.exec(segment);
-      if (!template || !match || names.includes(match[1])) reject("Use distinct whole-segment path template parameters");
+    if (segment.includes("{") || segment.includes("}")) {
+      const match = templateName.exec(segment);
+      if (!match || names.includes(match[1])) reject("Use distinct whole-segment path template parameters");
       names.push(match[1]);
       return null;
     }
-    if (segment === "." || segment === ".." || !/^[A-Za-z0-9._~!$&'()*+,;=:@-]*$(?![\s\S])/.test(segment))
-      reject("Application paths require unescaped ASCII segments without traversal");
-    return segment;
+    return literalSegment(segment);
   });
   return { segments, names };
+}
+function requestSegments(path: string): string[] {
+  if (!path.startsWith("/") || path.includes("//")) reject("Unambiguous absolute application paths are required");
+  return path.slice(1).split("/").map(literalSegment);
 }
 function plannedRoutes(plan: NumberPlan): Route[] {
   const routes: Route[] = [];
   const identities = new Set<string>();
   for (const operation of plan.operations) {
     if (!["GET", "PUT", "POST", "DELETE", "OPTIONS", "HEAD", "PATCH", "TRACE"].includes(operation.method)) reject("Unsupported operation method in number wire plan");
-    const { segments, names } = pathSegments(operation.path, true);
+    const { segments, names } = pathSegments(operation.path);
     const metadata = operation.pathParameters;
     if ((names.length === 0 && metadata != null && (!Array.isArray(metadata) || metadata.length !== 0)) ||
         (names.length > 0 && (!Array.isArray(metadata) || metadata.length !== names.length || names.some((name, index) => name !== metadata[index]))))
       reject("Plan pathParameters must match distinct whole-segment template parameters");
-    const identity = operation.method + " " + operation.path;
+    const identity = operation.method + " " + JSON.stringify(segments);
     if (identities.has(identity)) reject("Duplicate operation method/path identity");
     identities.add(identity);
-    const route = { operation, segments, template: names.length > 0 };
+    const route = { operation, segments, names, template: names.length > 0 };
     for (const other of routes.filter(entry => entry.template && route.template)) {
-      if (other.segments.length === segments.length && other.segments.every((segment, index) => segment === segments[index]) && other.operation.path !== operation.path)
+      if (other.segments.length === segments.length && other.segments.every((segment, index) => segment === segments[index]) &&
+          other.names.some((name, index) => name !== names[index]))
         reject("Identical template hierarchies cannot use different parameter names");
       if (other.operation.method === operation.method && other.segments.length === segments.length && other.segments.every((left, index) => {
         const right = segments[index];
-        return left === null ? right === null || segmentValue.test(right) : right === null ? segmentValue.test(left) : left === right;
+        return left === null ? right === null || valueSegment(right) : right === null ? valueSegment(left) : left === right;
       })) reject("Overlapping operation path templates");
     }
     routes.push(route);
@@ -277,13 +341,15 @@ function plannedRoutes(plan: NumberPlan): Route[] {
 function routeOperation(routes: Route[], rawUrl: string, url: URL, method: string): Operation {
   const match = /^https?:\/\/[^/?#]+(\/[^?#]*)?(?:\?[^#]*)?$(?![\s\S])/i.exec(rawUrl);
   if (!match) reject("An unambiguous HTTP application URL without fragments is required");
-  const path = match[1] ?? "/";
-  const { segments } = pathSegments(path, false);
-  if (path !== url.pathname) reject("Application paths must not change during URL normalization");
+  const segments = requestSegments(match[1] ?? "/");
+  const normalized = requestSegments(url.pathname);
+  if (normalized.length !== segments.length || normalized.some((segment, index) => segment !== segments[index]))
+    reject("Application paths must not change during URL normalization");
   // A concrete path claims the path for every method, including undeclared methods.
-  const concrete = routes.filter(route => !route.template && route.operation.path === path);
+  const concrete = routes.filter(route => !route.template && route.segments.length === segments.length &&
+    route.segments.every((segment, index) => segment === segments[index]));
   const candidates = concrete.length > 0 ? concrete : routes.filter(route => route.template && route.segments.length === segments.length && route.segments.every((segment, index) =>
-    segment === null ? segmentValue.test(segments[index]!) : segment === segments[index]));
+    segment === null ? valueSegment(segments[index]) : segment === segments[index]));
   return candidates.find(route => route.operation.method === method)?.operation ?? reject("Request method/full application path is not declared in the number wire plan");
 }
 function aborted(signal: AbortSignal | null | undefined): void {
@@ -337,7 +403,8 @@ export function createNumberFetch(plan: NumberPlan, innerFetch: FetchLike = fetc
   return async (input, init) => {
     const request = typeof Request !== "undefined" && input instanceof Request ? input : undefined;
     const rawUrl = request ? request.url : String(input);
-    const url = new URL(rawUrl);
+    let url: URL;
+    try { url = new URL(rawUrl); } catch { return reject("An unambiguous HTTP application URL without fragments is required"); }
     const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
     const operation = routeOperation(routes, rawUrl, url, method);
     const signal = init?.signal ?? request?.signal;

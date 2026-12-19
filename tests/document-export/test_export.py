@@ -52,6 +52,25 @@ def fixture_html(origin="http://127.0.0.1:9", rows=3):
 <svg><script>fetch('{origin}/svg')</script><text>DROP_SVG_MARKER</text></svg></main></body></html>'''
 
 
+def layout_html():
+    fields = "".join(
+        f"<tr><td>字段{i:03d}</td><td>否</td><td>List&lt;订单明细&gt;</td><td>跨页中文说明</td></tr>"
+        for i in range(65))
+    example = "\n".join(f'  "item{i:03d}": {i},' for i in range(120))
+    return f"""<html><body><h1>订单接口</h1><nav><a href="#details">订单字段</a></nav>
+        <p>长类型：{"LongType" * 24}</p>
+        <table><thead><tr><th>状态</th><th>说明</th><th>响应示例</th></tr></thead>
+        <tbody><tr><td>200</td><td>成功</td><td><pre>{{
+{example}
+  "id": {UINT64},
+  "amount": {DECIMAL}
+}}</pre></td></tr></tbody></table>
+        <section id="details"><h2>订单字段</h2><table>
+        <thead><tr><th>属性</th><th>必填</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>{fields}</tbody></table></section>
+        <section id="complete-document">RAW-APPENDIX</section></body></html>"""
+
+
 class ExportTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="bing-document-export-test-")
@@ -90,6 +109,52 @@ class ExportTests(unittest.TestCase):
         self.assertIn("display:table-header-group", html)
         self.assertIn("overflow-wrap:anywhere", html)
         self.assertIn("18446744073709551615", html)
+
+    def test_reading_preset_omits_only_raw_sections_and_their_navigation(self):
+        self.input.write_text(f"""<html><body><nav><a href="#item">目录条目</a>
+            <span data-export-raw><a href="#complete-document">附录链接</a></span></nav>
+            <article id="item"><h2>接口说明</h2><details><summary>示例</summary><pre>{UINT64}</pre></details>
+            <details data-export-raw><summary>原始请求</summary><pre>operation-json</pre></details></article>
+            <details><summary>模型属性</summary><div data-export-raw><pre>schema-json</pre></div></details>
+            <pre>自定义代码块</pre><section id="complete-document">完整文档</section></body></html>""", encoding="utf-8")
+        for preset in ("full", "reading"):
+            with self.subTest(preset=preset):
+                output = self.work / f"{preset}.docx"
+                self.run_cli(output, "--preset", preset)
+                with ZipFile(output) as archive:
+                    doc = ET.fromstring(archive.read("word/document.xml"))
+                text = "".join(doc.itertext())
+                for value in (UINT64, "目录条目", "接口说明", "模型属性", "自定义代码块"):
+                    self.assertIn(value, text)
+                for value in ("原始请求", "operation-json", "schema-json", "完整文档", "附录链接"):
+                    self.assertEqual(preset == "full", value in text, value)
+                self.assertEqual(2 if preset == "full" else 1, len(doc.findall(".//w:hyperlink", W)))
+
+    @unittest.skipUnless(PLAYWRIGHT.is_dir() and importlib.util.find_spec("pdfplumber"),
+                         "Requires the pinned browser and optional PDF text extraction")
+    def test_reading_pdf_repeats_table_headers_and_preserves_long_examples(self):
+        import pdfplumber
+
+        self.input.write_text(layout_html(), encoding="utf-8")
+        output = self.work / "orders.pdf"
+        self.run_cli(output, "--preset", "reading")
+        with pdfplumber.open(output) as document:
+            pages = ["".join(page.extract_text().split()) for page in document.pages]
+            self.assertTrue(document.pages[0].annots)
+        text = "".join(pages)
+        self.assertNotIn("RAW-APPENDIX", text)
+        self.assertIn("item000", pages[0], "A multi-page example should start in the space left on page one")
+        for value in ("LongType" * 24, UINT64, DECIMAL):
+            self.assertIn(value, text)
+        for i in range(120):
+            self.assertEqual(1, text.count(f"item{i:03d}"))
+        for i in range(65):
+            self.assertEqual(1, text.count(f"字段{i:03d}"))
+        for marker, header in (("item", "响应示例"), ("跨页中文说明", "属性必填类型说明")):
+            continued = [page for page in pages if marker in page]
+            self.assertGreater(len(continued), 1)
+            for page in continued:
+                self.assertIn(header, page)
 
     def test_docx_is_ooxml_with_bookmarks_tables_styles_and_page_fields(self):
         output = self.work / "document.docx"

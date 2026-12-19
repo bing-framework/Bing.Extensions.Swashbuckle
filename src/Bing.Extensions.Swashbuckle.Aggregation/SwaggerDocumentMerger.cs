@@ -1,24 +1,17 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using static Bing.Swashbuckle.Aggregation.OpenApiStructure;
 
 namespace Bing.Swashbuckle.Aggregation;
 
 /// <summary>直接重写 JSON 结构以保留数值 token；不经过 double 或 OpenAPI 模型序列化。</summary>
 internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregator, MergeConfiguration configuration) : ISwaggerDocumentMerger
 {
-    private static readonly HashSet<string> Methods = new(["get", "put", "post", "delete", "options", "head", "patch", "trace"], StringComparer.Ordinal);
-    private static readonly Dictionary<string, Kind> Categories = new(StringComparer.Ordinal)
-    {
-        ["schemas"] = Kind.Schema, ["responses"] = Kind.Response, ["parameters"] = Kind.Parameter,
-        ["examples"] = Kind.Example, ["requestBodies"] = Kind.RequestBody, ["headers"] = Kind.Header,
-        ["securitySchemes"] = Kind.SecurityScheme, ["links"] = Kind.Link, ["callbacks"] = Kind.Callback
-    };
-    private enum Kind { Schema, Path, Operation, Parameter, Header, Response, RequestBody, Media, Example, Link, Callback, SecurityScheme, Encoding }
-
     public async Task<SwaggerAggregatedDocument> MergeAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var sources = new Dictionary<string, Source>(StringComparer.Ordinal);
+        string? family = null;
         long bytes = 0;
         // 有限服务集合按序获取，避免无界扇出；失败时没有任何可见的部分结果。
         foreach (var rule in configuration.Services.Values)
@@ -27,26 +20,37 @@ internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregato
             var content = document.GetContent();
             bytes += content.Length;
             if (bytes > configuration.MaxDocumentBytes) Fail(rule, "Combined source byte budget exceeded.");
-            if (document.SpecificationVersion != "3.0" || !document.ContentType.StartsWith("application/json", StringComparison.Ordinal))
-                Fail(rule, "Merge requires OpenAPI 3.0 JSON; YAML and Swagger 2.0 remain available through the independent endpoint.");
+            var legacy = document.SpecificationVersion == "2.0";
+            var outputFamily = legacy ? "3.0" : document.SpecificationVersion;
+            family ??= outputFamily;
+            if (family is not ("3.0" or "3.1"))
+                Fail(rule, "Merge requires OpenAPI 3.0 or 3.1.");
+            if (outputFamily != family) Fail(rule, "Cannot mix OpenAPI 3.0 and 3.1 sources.");
             try
             {
                 var text = System.Text.Encoding.UTF8.GetString(content).TrimStart('\uFEFF');
                 DocumentStructureGuard.Validate(text, cancellationToken);
-                using var parsed = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 64 });
-                CheckUniqueProperties(parsed.RootElement, rule, cancellationToken);
-                var root = JsonNode.Parse(text) as JsonObject ?? throw new JsonException();
-                if (root["openapi"]?.GetValue<string>() is not { } version || !version.StartsWith("3.0.", StringComparison.Ordinal))
-                    Fail(rule, "Only OpenAPI 3.0.x is supported by merge.");
-                sources.Add(rule.ServiceId, new Source(rule, root));
+                var root = document.ContentType.Split(';')[0] switch
+                {
+                    "application/json" => JsonNode.Parse(text, documentOptions: JsonOptions) as JsonObject ?? throw new JsonException(),
+                    "application/yaml" => OpenApiYaml.Read(text, configuration.MaxDocumentBytes, cancellationToken),
+                    _ => throw new JsonException()
+                };
+                if (legacy) new Swagger2Conversion(rule.ServiceId, configuration.MaxDocumentBytes, cancellationToken).Convert(root);
+                if (!IsVersion(root["openapi"]?.GetValue<string>(), family))
+                    Fail(rule, "Document does not match its OpenAPI version.");
+                if (family == "3.1" && (root.ContainsKey("webhooks") ||
+                    root.ContainsKey("jsonSchemaDialect") && root["jsonSchemaDialect"]?.GetValue<string>() != OpenApi31Document.DefaultDialect))
+                    Fail(rule, "Webhooks and custom schema dialects require independent documents.");
+                sources.Add(rule.ServiceId, new Source(rule, root, family == "3.1", legacy));
             }
-            catch (JsonException) { Fail(rule, "Invalid JSON source."); }
+            catch (JsonException) { Fail(rule, "Invalid or unsupported JSON/YAML source."); }
         }
 
         var paths = new JsonObject(); var components = new JsonObject(); var tags = new JsonArray(); var metadata = new JsonObject();
         var result = new JsonObject
         {
-            ["openapi"] = "3.0.3", ["info"] = new JsonObject { ["title"] = configuration.Title, ["version"] = configuration.Version },
+            ["openapi"] = family == "3.1" ? "3.1.1" : "3.0.3", ["info"] = new JsonObject { ["title"] = configuration.Title, ["version"] = configuration.Version },
             ["servers"] = new JsonArray(new JsonObject { ["url"] = configuration.GatewayServer }),
             ["paths"] = paths, ["components"] = components, ["tags"] = tags, ["x-merged-sources"] = metadata
         };
@@ -78,11 +82,12 @@ internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregato
                     { destination = new JsonObject(); components.Add(category, destination); }
                     foreach (var (name, value) in Object(values, source.Rule))
                     {
-                        var copy = Object(value, source.Rule).DeepClone().AsObject();
+                        var copy = value?.DeepClone();
                         rewriter.Walk(copy, kind, kind == Kind.Schema ? name : null);
                         destination.Add(source.Rule.Namespace + "." + name, copy);
                     }
                 }
+            if (source.Is31 && !root.ContainsKey("paths")) continue;
             foreach (var (path, value) in Object(root["paths"], source.Rule))
             {
                 if (path.StartsWith("x-", StringComparison.Ordinal)) continue;
@@ -114,28 +119,12 @@ internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregato
         return verified;
     }
 
-    private sealed record Source(MergeRoute Rule, JsonObject Root);
+    private sealed record Source(MergeRoute Rule, JsonObject Root, bool Is31, bool IsSwagger2);
     private static void Fail(MergeRoute route, string message) => throw new SwaggerDocumentMergeException(route.ServiceId, message);
     private static JsonObject Object(JsonNode? value, MergeRoute rule) => value as JsonObject ?? throw new SwaggerDocumentMergeException(rule.ServiceId, "Expected an object.");
     private static string RequiredString(JsonObject node, string name, MergeRoute rule) =>
         node[name] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrEmpty(text) ? text :
         throw new SwaggerDocumentMergeException(rule.ServiceId, "Expected a non-empty string.");
-
-    private static void CheckUniqueProperties(JsonElement element, MergeRoute rule, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var property in element.EnumerateObject())
-            {
-                if (!seen.Add(property.Name)) Fail(rule, "Duplicate JSON property.");
-                CheckUniqueProperties(property.Value, rule, token);
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Array)
-            foreach (var value in element.EnumerateArray()) CheckUniqueProperties(value, rule, token);
-    }
 
     private sealed record NamedSchema(string Name, string Reference);
 
@@ -173,40 +162,28 @@ internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregato
             }
         }
 
-        internal void Walk(JsonObject node, Kind kind, string? schemaName = null)
+        internal void Walk(JsonNode? element, Kind kind, string? schemaName = null)
         {
             token.ThrowIfCancellationRequested();
+            if (source.Is31 && IsBooleanSchema(element, kind)) return;
+            var node = Object(element, source.Rule);
+            var schema31 = source.Is31 && kind == Kind.Schema;
+            if (schema31 && (node.ContainsKey("$id") || node.ContainsKey("$anchor") || node.ContainsKey("$dynamicAnchor") ||
+                node.ContainsKey("$dynamicRef") || node.ContainsKey("$schema") && node["$schema"]?.GetValue<string>() != OpenApi31Document.DefaultDialect))
+                Fail(source.Rule, "Schema resources, anchors, dynamic references and custom dialects require independent documents.");
             if (node.ContainsKey("$ref"))
             {
-                if (node.Count != 1) Fail(source.Rule, "Reference siblings must be normalized explicitly before merge.");
+                // 3.1 Schema 的同级关键字仍有效；普通 Reference Object 仅允许描述性覆盖。
+                if (!schema31 && node.Count != 1 && (!source.Is31 || kind == Kind.Path ||
+                    node.Any(pair => pair.Key is not ("$ref" or "summary" or "description"))))
+                    Fail(source.Rule, "Reference siblings must be normalized explicitly before merge.");
                 node["$ref"] = Reference(RequiredString(node, "$ref", source.Rule));
-                return;
-            }
-            void Child(string key, Kind childKind) { if (node[key] != null) Walk(Object(node[key], source.Rule), childKind); }
-            void Map(string key, Kind childKind, bool extensions = false)
-            {
-                if (node[key] is not { } value) return;
-                foreach (var (name, child) in Object(value, source.Rule))
-                    if (!extensions || !name.StartsWith("x-", StringComparison.Ordinal)) Walk(Object(child, source.Rule), childKind);
-            }
-            void Array(string key, Kind childKind)
-            {
-                if (node[key] == null) return;
-                if (node[key] is not JsonArray values) Fail(source.Rule, "Expected an array.");
-                foreach (var child in node[key]!.AsArray()) Walk(Object(child, source.Rule), childKind);
+                if (!schema31) return;
             }
             switch (kind)
             {
                 case Kind.Schema:
                     CompleteDiscriminator(node, schemaName);
-                    Map("properties", Kind.Schema); Child("items", Kind.Schema);
-                    if (node["additionalProperties"] is JsonObject) Child("additionalProperties", Kind.Schema);
-                    Array("allOf", Kind.Schema); Array("anyOf", Kind.Schema); Array("oneOf", Kind.Schema); Child("not", Kind.Schema);
-                    // example/default/enum/extensions are business data and intentionally opaque.
-                    break;
-                case Kind.Path:
-                    Array("parameters", Kind.Parameter);
-                    foreach (var (name, value) in node.ToArray()) if (Methods.Contains(name)) Walk(Object(value, source.Rule), Kind.Operation);
                     break;
                 case Kind.Operation:
                     if (!node.ContainsKey("security") && source.Root["security"] != null) node["security"] = source.Root["security"]!.DeepClone();
@@ -228,17 +205,6 @@ internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregato
                                 obj.Remove(name); obj.Add(source.Rule.Namespace + "." + name, scopes);
                             }
                         }
-                    Array("parameters", Kind.Parameter); Child("requestBody", Kind.RequestBody);
-                    Map("responses", Kind.Response, true); Map("callbacks", Kind.Callback);
-                    break;
-                case Kind.Parameter: case Kind.Header:
-                    Child("schema", Kind.Schema); Map("content", Kind.Media); Map("examples", Kind.Example); break;
-                case Kind.RequestBody: Map("content", Kind.Media); break;
-                case Kind.Response: Map("content", Kind.Media); Map("headers", Kind.Header); Map("links", Kind.Link); break;
-                case Kind.Media: Child("schema", Kind.Schema); Map("examples", Kind.Example); Map("encoding", Kind.Encoding); break;
-                case Kind.Encoding: Map("headers", Kind.Header); break;
-                case Kind.Callback:
-                    foreach (var (name, value) in node) if (!name.StartsWith("x-", StringComparison.Ordinal)) Walk(Object(value, source.Rule), Kind.Path);
                     break;
                 case Kind.Link:
                     if (node.ContainsKey("operationRef")) node["operationRef"] = Reference(RequiredString(node, "operationRef", source.Rule));
@@ -265,8 +231,9 @@ internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregato
                                 AbsoluteUrl(flow, "authorizationUrl"); AbsoluteUrl(flow, "tokenUrl"); AbsoluteUrl(flow, "refreshUrl");
                             }
                     break;
-                case Kind.Example: break;
             }
+            try { VisitChildren(node, kind, source.Is31, (child, childKind) => Walk(child, childKind)); }
+            catch (JsonException) { Fail(source.Rule, "Invalid OpenAPI object structure."); }
         }
 
         private void CompleteDiscriminator(JsonObject node, string? schemaName)
@@ -333,6 +300,9 @@ internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregato
             var pointer = Uri.UnescapeDataString(reference[(hash + 1)..]);
             if (!pointer.StartsWith('/')) Fail(source.Rule, "Reference must target components or paths.");
             var segments = pointer[1..].Split('/').Select(Unescape).ToArray();
+            // 跨服务指针按目标文档的原始版本解释，不能改写示例数据中的同名字段。
+            if (target.IsSwagger2 && segments[0] is "definitions" or "parameters" or "responses" or "securityDefinitions")
+                segments = ["components", Swagger2Conversion.Category(segments[0]), .. segments[1..]];
             JsonNode? current = target.Root;
             foreach (var segment in segments)
             {

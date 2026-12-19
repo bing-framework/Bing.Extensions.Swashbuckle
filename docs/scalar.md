@@ -1,6 +1,6 @@
 # 可选 Scalar 文档界面
 
-`Bing.Extensions.Swashbuckle.Scalar` 为独立 net6.0 / net10.0 模块，两个目标共用实现，复用核心的文档、授权和路径配置。Swagger UI 保留原入口。核心五目标及已有依赖不变。
+`Bing.Extensions.Swashbuckle.Scalar` 支持 netcoreapp3.1、net5.0、net6.0 和 net10.0。四个目标共用实现，复用核心的文档、授权和路径配置。Swagger UI 保留原入口。
 
 ## 接入
 
@@ -31,16 +31,32 @@ dotnet run --project samples/Bing.Samples.FluentValidation -c Release -f net10.0
 - 宿主授权模式不调用宿主 SignOut，也不显示独立退出链接。
 - 关闭凭据持久化、默认远程字体、遥测、AI/MCP 入口和部署工具栏；不配置远程请求代理。
 - 现有 Swagger UI Token 插件仅作用于 Swagger UI。Scalar 使用自己的临时授权状态，不跨 UI 自动共享业务 Token。
-- 文档登录仅授予文档访问。业务调试请求仍需要业务凭据。
+- 内置文档登录启用时，导航提供“授权说明”。文档登录只授予文档访问权限，使用 Test Request 调用受保护的业务接口时仍需业务凭据。说明窗口不读取或同步 Token。
 - 默认页面保留内联初始化脚本；设置 `ContentSecurityPolicy` 后改用外部脚本与安全配置载体。Scalar 1.86.1 的动态样式仍要求宿主显式配置页级例外，见 [CSP 接入与兼容矩阵](content-security-policy.md)。
 
-TestServer 在 net6/net10 覆盖根路径、PathBase、最终前缀、文档地址、资源保护及非法地址。浏览器回归使用真实固定版本资源验证登录、页面加载、调试请求、退出和无外部资源请求。Knife4j、net5/netcoreapp3.1 适配和跨 UI Token 仍属于后续独立选项。
+四个目标均覆盖根路径、PathBase、最终前缀、文档地址、资源保护及非法地址。Chromium 使用 Scalar 1.86.1 在每个目标上分别验证关闭 CSP、Nonce 和 Hash 三种配置。每组都覆盖登录、授权说明、桌面搜索入口、390 像素宽度下的搜索与结果跳转、调试、退出及外部请求检查。
+
+宽度不超过 480 像素时，内嵌资源 `scalar-mobile.css` 允许只读请求头换行并为信息按钮留出空间。移动端使用 390 × 844 视口，检查请求路径和 `accept` 值的末尾可见且文字不遮挡按钮，发送请求并检查全部 80 条记录，滚到 `order-80` 核对可见性。桌面端使用 1440 × 900 视口，将浏览器系统颜色偏好设为深色后重新加载并调试。对应截图为 `mobile.png`、`mobile-response-end.png` 和 `desktop.png`。
+
+启用 CSP 的两组测试使用[文档中的 Scalar 页面样式例外](content-security-policy.md)，保留外部初始化脚本。该例外需要宿主显式配置。结果保存在各运行时目录的 `result.json`、`Nonce/result.json` 和 `Hash/result.json`。
+
+默认测试 net6 和 net10。安装对应 ASP.NET Core 运行时后，使用 `-p:ScalarLegacyTests=true` 测试 netcoreapp3.1 和 net5，避免日常开发依赖旧运行时。旧目标使用支持它们的 xUnit 适配器。以下命令假定已按上文安装 Scalar，在 `tests/browser` 执行过 `npm ci` 和 `npx playwright install chromium`。
+
+```powershell
+$env:BING_SCALAR_BROWSER = (Resolve-Path tests/browser/scalar-compat.cjs).Path
+$env:BING_SCALAR_SCRIPT = (Resolve-Path eng/scalar/node_modules/@scalar/api-reference/dist/browser/standalone.js).Path
+$env:BING_SCALAR_EVIDENCE = (New-Item -ItemType Directory -Force artifacts/scalar-compat).FullName
+dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release -p:ScalarLegacyTests=true
+dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release
+```
+
+未设置 `BING_SCALAR_BROWSER` 时，浏览器用例会标为跳过。可选模块 CI 检查四份按实际运行时版本分目录保存的浏览器结果。
 
 2026-12-02 后续验收：V01 已关闭。`tests/browser/followup.cjs` 默认挂载 `/gateway`，通过真实 Scalar 原生 Token 输入框验证业务接口 401→200→401；成功请求的 Bearer 头、样例正文和响应正文均有断言，清空 Token 后文档 Cookie 仍有效，文档退出后 JSON/JS 重新受限。固定版本在 Token 为空时可能发出仅有 `Bearer` 的空凭据头，服务端仍正确返回 401；测试不误把它当作有效 Token。
 
 正式证据为 `artifacts/optimization-20261202/browser-sealed/result.json` 与 `scalar-api.json`。页面错误、外部资源请求均为 0；未通过页面脚本直接注入业务头绕过 UI。`--path-base /gateway` 可用于样例部署验证；CI 调用该浏览器脚本并保存 `artifacts/fluentvalidation/followup-browser`。
 
-O08 的独立 nupkg consumer 验证本地包及脚本字节传输，使用 fixture 而非完整第三方 UI；真实浏览器行为以本节证据为准。Knife4j、其他旧框架和跨 UI Token 的后续方案见 [优化方案](optimization-solutions-2026-12-02.md)。
+O08 的独立 nupkg consumer 验证本地包及脚本字节传输，使用 fixture 而非完整第三方 UI；真实浏览器行为以本节证据为准。其他旧框架和跨 UI Token 的后续方案见 [优化方案](optimization-solutions-2026-12-02.md)。
 
 ## net6 兼容验证（2026-12-03）
 

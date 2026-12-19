@@ -1,14 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../common.props" />
   <PropertyGroup>
-    <TargetFrameworks>net6.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>netcoreapp3.1;net5.0;net6.0;net10.0</TargetFrameworks>
+    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
     <Description>Optional self-hosted Scalar reference for Bing Swagger.</Description>
     <DocumentationFile>$(MSBuildProjectDirectory)/obj/$(Configuration)/$(TargetFramework)/$(AssemblyName).xml</DocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Shared/AuthorizationHelp.cs" Link="AuthorizationHelp.cs" />
+    <EmbeddedResource Include="../Shared/authorization-help.*" LogicalName="Bing.Swashbuckle.%(Filename)%(Extension)" />
     <ProjectReference Include="../Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <EmbeddedResource Include="Resources/scalar-init.js" LogicalName="Bing.Swashbuckle.Scalar.Resources.scalar-init.js" />
+    <EmbeddedResource Include="Resources/scalar-mobile.css" LogicalName="Bing.Swashbuckle.Scalar.Resources.scalar-mobile.css" />
   </ItemGroup>
 </Project>

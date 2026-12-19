@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using Bing.Swashbuckle;
 using Bing.Swashbuckle.Core.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -16,7 +17,7 @@ public class RouteConfigurationRegressionTests
     public async Task Root_index_script_is_protected()
     {
         using var server = Start("", true);
-        using var response = await server.CreateClient().GetAsync("/index.js");
+        using var response = await server.GetTestClient().GetAsync("/index.js");
         Assert.Equal(302, (int)response.StatusCode);
         Assert.Equal("/login.html", response.Headers.Location.OriginalString);
     }
@@ -31,7 +32,7 @@ public class RouteConfigurationRegressionTests
         });
         foreach (var path in new[] { "/definitions", "/definitions/" })
         {
-            using var response = await server.CreateClient().GetAsync(path);
+            using var response = await server.GetTestClient().GetAsync(path);
             Assert.Equal(302, (int)response.StatusCode);
             Assert.Equal("/login.html", response.Headers.Location.OriginalString);
         }
@@ -41,7 +42,7 @@ public class RouteConfigurationRegressionTests
     public async Task Document_constraints_and_http_method_leave_business_routes_available()
     {
         using var server = Start("docs", true, "openapi/{documentName}.{extension:regex(^(json|ya?ml)$)}");
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         Assert.Equal("business", await client.GetStringAsync("/openapi/v1.txt"));
         using var post = await client.PostAsync("/openapi/v1.json", new StringContent(""));
         Assert.Equal("business", await post.Content.ReadAsStringAsync());
@@ -56,7 +57,7 @@ public class RouteConfigurationRegressionTests
     public async Task UI_endpoint_uses_a_format_accepted_by_the_document_route(string template, string url)
     {
         using var server = Start("docs", false, template);
-        using var client = server.CreateClient();
+        using var client = server.GetTestClient();
         Assert.Contains(url, await client.GetStringAsync("/docs/index.js"));
         Assert.NotEqual("business", await client.GetStringAsync("/" + url));
     }
@@ -75,7 +76,7 @@ public class RouteConfigurationRegressionTests
     public async Task Early_generation_still_allows_UI_pipeline_configuration()
     {
         using var server = Start("docs", false, early: true, configure: options => options.RoutePrefix = "reference");
-        Assert.Contains("SwaggerUIBundle", await server.CreateClient().GetStringAsync("/reference/index.js"));
+        Assert.Contains("SwaggerUIBundle", await server.GetTestClient().GetStringAsync("/reference/index.js"));
     }
 
     [Fact]
@@ -86,8 +87,8 @@ public class RouteConfigurationRegressionTests
         Assert.Contains("Configure EnableCached in AddSwaggerEx", error.Message);
     }
 
-    private static TestServer Start(string prefix, bool auth, string template = null, bool early = false,
-        Action<SwaggerExOptions> configure = null) => new(new WebHostBuilder().ConfigureServices(services =>
+    private static IHost Start(string prefix, bool auth, string template = null, bool early = false,
+        Action<SwaggerExOptions> configure = null) => new HostBuilder().ConfigureWebHost(web => web.UseTestServer().ConfigureServices(services =>
         {
             services.AddControllers();
             services.AddSwaggerEx(options =>
@@ -102,5 +103,5 @@ public class RouteConfigurationRegressionTests
             if (early) app.ApplicationServices.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
             app.UseSwaggerEx(configure);
             app.Run(context => context.Response.WriteAsync("business"));
-        }));
+        })).Start();
 }

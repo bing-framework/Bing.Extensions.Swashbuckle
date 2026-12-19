@@ -1,0 +1,214 @@
+.authorization-help-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #1677ff;
+  font: inherit;
+  font-size: 13px;
+  line-height: 30px;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.authorization-help-trigger:hover {
+  background: rgba(22, 119, 255, 0.08);
+}
+
+body:has(> nav > .authorization-help-trigger) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body:has(> nav > .authorization-help-trigger) > nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #fff;
+}
+
+body:has(> nav > .authorization-help-trigger) > #app {
+  min-height: 0;
+  overflow: auto;
+  contain: layout;
+}
+
+body:has(> nav > .authorization-help-trigger) > #app .references-layout {
+  --full-height: calc(100dvh - 39px);
+}
+
+body:has(> nav > .authorization-help-trigger) > nav > :is(a, button) {
+  align-items: center;
+  display: inline-flex;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: #374151;
+  font: inherit;
+  font-size: 13px;
+  line-height: 30px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.authorization-help-trigger:focus-visible,
+.authorization-help-close:focus-visible {
+  outline: 2px solid #1890ff;
+  outline-offset: 2px;
+}
+
+#knife4j-host-nav .authorization-help-trigger {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 8px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  line-height: 30px;
+  text-align: center;
+}
+
+#knife4j-host-nav .authorization-help-trigger:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+#knife4j-host-nav .authorization-help-trigger:focus-visible {
+  color: #fff;
+  outline: 2px solid #1890ff;
+  outline-offset: 2px;
+}
+
+.knife4j-host-ready .ant-layout-sider-collapsed #knife4j-host-nav .authorization-help-trigger {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.authorization-help-dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(640px, calc(100vh - 32px));
+  padding: 0;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f1f1f;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.24);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.6;
+  overflow: hidden;
+}
+
+.authorization-help-dialog:not([open]) {
+  display: none;
+}
+
+.authorization-help-dialog[open] {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: min(640px, calc(100vh - 32px));
+  margin: auto;
+}
+
+.authorization-help-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.authorization-help-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.authorization-help-header h2 {
+  margin: 0;
+  color: #1f1f1f;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.authorization-help-close {
+  flex: 0 0 auto;
+  min-width: 56px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  background: #fff;
+  color: #333;
+  font: inherit;
+  font-size: 13px;
+  line-height: 28px;
+  cursor: pointer;
+}
+
+.authorization-help-close:hover {
+  border-color: #1677ff;
+  color: #1677ff;
+}
+
+.authorization-help-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px 18px 18px;
+  overflow: auto;
+}
+
+.authorization-help-body section + section {
+  margin-top: 12px;
+}
+
+.authorization-help-body h3 {
+  margin: 0 0 4px;
+  color: #1f1f1f;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.authorization-help-body p {
+  margin: 0;
+  color: #4b5563;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+@media (max-width: 480px) {
+  .authorization-help-dialog[open] {
+    width: calc(100vw - 20px);
+    max-height: calc(100vh - 20px);
+  }
+
+  .authorization-help-header {
+    padding: 12px 14px;
+  }
+
+  .authorization-help-body {
+    padding: 12px 14px 14px;
+  }
+}

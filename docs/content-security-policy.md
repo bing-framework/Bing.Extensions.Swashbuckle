@@ -57,6 +57,12 @@ options.ContentSecurityPolicy = new SwaggerContentSecurityPolicyOptions
 
 业务 API 的外部 `servers`、OAuth token 端点、远程字体/图片、其他资源源必须由宿主根据实际部署显式加入相应指令。内置 OAuth 回调已使用当前 Swashbuckle 包的原始回调逻辑并外置脚本；本地弹窗验证不等价于真实 IdP 验收。此选项管理文档 HTML 的策略，不替代宿主 OIDC 中间件或业务页面的策略。
 
+## Knife4j 4.5.0
+
+[Knife4j 接入说明](knife4j.md) 提供独立的可选策略工厂。它保留脚本和网络访问限制，仅在 Knife4j 页面允许内嵌字体、编辑器使用的 Blob Worker 和固定 SHA-256 摘要匹配的样式。`'unsafe-hashes'` 只用于 `style-src-attr`，样式表和属性各用一份清单。两种模式均不需要 `'unsafe-inline'` 或 `'unsafe-eval'`。
+
+验收使用本地固定 JAR 和 Chromium，分别记录真实响应头及强制执行的 CSP 违规。样式清单不会从请求或浏览器报告自动扩充。更换版本后应先在测试环境核对来源和样式内容。
+
 ## 缓存、路径和现有响应头
 
 登录、退出确认、严格首页、OAuth 回调和 Scalar HTML 设为 `Cache-Control: no-store`。不要让位于文档中间件之前的 OutputCache、CDN 或代理缓存这些 HTML；nonce 不能随旧页面重复发送。Hash 模式也保留 no-store，避免已认证 HTML 被共享缓存。

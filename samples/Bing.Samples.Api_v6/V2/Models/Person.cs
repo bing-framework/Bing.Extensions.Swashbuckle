@@ -17,18 +17,18 @@ namespace Bing.Samples.Api.V2.Models
         /// </summary>
         [Required]
         [StringLength(25)]
-        public string FirstName { get; set; }
+        public string FirstName { get; set; } = string.Empty;
 
         /// <summary>
         /// 名
         /// </summary>
         [Required]
         [StringLength(25)]
-        public string LastName { get; set; }
+        public string LastName { get; set; } = string.Empty;
 
         /// <summary>
         /// 邮箱
         /// </summary>
-        public string Email { get; set; }
+        public string? Email { get; set; }
     }
 }

@@ -2,13 +2,15 @@
 
 > 2026-12-02 后续修复：**R06 / CLOSED**。已在递归 DOM 构建前增加事件流结构预算；Aggregation 69/69 与 5 个独立进程探针通过。原 58/58 和 [复审缺陷记录](implementation-reaudit-2026-12-02.md) 保留为历史证据，当前结果见 [闭环报告](optimization-closure-2026-12-02.md)。
 
-本可选包仅支持 net10.0，提供多个独立文档入口。该入口保留原文档的 paths、servers、schema、operationId 和引用。2026-12-03 新增的 [显式 JSON 合并](aggregation-merge.md) 与 [租户文档隔离](tenant-documents.md) 使用独立注册和入口；不依赖 Ocelot，不改变核心包依赖。
+本可选包仅支持 net10.0，提供多个独立文档入口。该入口保留原文档的 paths、servers、schema、operationId 和引用。[显式网关合并](aggregation-merge.md) 与 [租户文档隔离](tenant-documents.md) 使用独立注册和入口；不依赖 Ocelot，不改变核心包依赖。
 
 ## 已批准的实现边界
 
 `AddSwaggerDocumentAggregation` 接收宿主固定配置的服务 ID、绝对 HTTP(S) URI 和请求头。`ISwaggerDocumentAggregator.GetDocumentAsync(serviceId, cancellationToken)` 只接受白名单 ID；没有任意 URL 参数，不转发浏览器的 query、Authorization、Cookie 或其他请求头。远程凭据只来自宿主配置。
 
-内建 HTTP 客户端禁止重定向和 Cookie 容器。每次获取有总超时、调用方取消和响应体限制；使用 Readers 1.6.30 校验 UTF-8 JSON/YAML 的 OpenAPI 3.0 或 Swagger 2.0。解析器禁止加载外部引用。Reader 之前的事件流检查限制容器深度 64、展开节点 100000，并拒绝循环、未定义、重复 anchor 与多文档；有限的合法 YAML 别名可保留。Reader 同时保留自己的语义和资源检查。远程文档中的外部引用仍保留原样，本服务不拉取或重写它们；复杂引用的 UI 行为由宿主验证。
+内建 HTTP 客户端禁止重定向和 Cookie 容器。每次获取有总超时、调用方取消和响应体限制。所有文档先通过事件流检查：容器深度 64、展开节点 100000，拒绝循环、未定义、重复 anchor 与多文档；有限的合法 YAML 别名可保留。远程文档中的外部引用仍保留原样，本服务不拉取或重写它们；复杂引用的 UI 行为由宿主验证。
+
+Swagger 2.0、OpenAPI 3.0 JSON/YAML 沿用 Readers 1.6.30。OpenAPI 3.1.x 接受 UTF-8 JSON 和[受支持的 YAML](aggregation-merge.md#yaml-输入)，独立入口检查重复属性、版本、`info`、路径或组件或 webhook、操作和响应结构，以及默认方言下的 Schema 形态、类型与数值边界。自定义方言按声明原样保留，不下载或执行方言。检查范围限于聚合所需结构，完整规范校验由上游负责。读取结果的 `SpecificationVersion` 为 `3.1`，响应体保留原始补丁版本及数值文本。
 
 每个服务拥有独立缓存和并发门；缓存只保存成功且通过验证的文档。缓存过期后上游故障直接失败，不将过期文档伪装为当前成功。调用方可取消排队和网络读取；前置事件扫描每步检查取消，后续已受结构预算约束的同步 Reader 在前后检查取消；总超时不承诺对同步语义解析强制抢占。
 
@@ -111,7 +113,7 @@ Scalar.createApiReference('#app', {
 | --- | --- |
 | 默认预算 | 每次获取总超时 10 秒，响应体 4 MiB，成功缓存 1 分钟；TTL 为零关闭缓存 |
 | 超时范围 | 包含同服务排队、HTTP 发送和响应体读取；调用方取消抛出 `OperationCanceledException` |
-| 解析 | Readers 1.6.30 解析 UTF-8 JSON/YAML；仅接受 Swagger 2.0、OpenAPI 3.0，诊断含错误即失败 |
+| 解析 | Swagger 2.0、OpenAPI 3.0 JSON/YAML 使用 Readers 1.6.30；OpenAPI 3.1.x JSON/YAML 使用结构检查；均要求 UTF-8 |
 | 解析资源 | 前置事件流限制容器深度 64、展开节点 100,000，循环/未知/重复别名及多文档受控拒绝；事件阶段检查取消，后续同步 Reader 不可中途抢占 |
 | 响应容量 | 先检查 Content-Length，再在流读取时检查实际字节；内建解压后的内容仍受限制，恰好等于上限可接受 |
 | 缓存 | 每个服务独立缓存和并发门，同服务成功并发只拉取一次；成功结束后开始计时 |
@@ -123,7 +125,7 @@ Scalar.createApiReference('#app', {
 
 上游 URI 的 DNS、TLS 信任和系统 HTTP 代理来自宿主运行环境；允许的网络目标由宿主部署配置决定。本文中的白名单约束是“不接受调用方目标 URL”，不额外禁止宿主明确配置的私网或本机服务。
 
-独立上游入口原样返回文档，不改写 `servers`、`paths`、`operationId`、schema 或相对 `$ref`。外部引用在解析时不会发起网络请求，UI 解析相对引用或执行 Try it out 的行为由原文档及宿主 UI 决定。合并使用 [独立入口](aggregation-merge.md)；宿主发现结果可由 [配置目录](aggregation-catalog.md) 发布。OpenAPI 3.1、非 UTF-8 内容和 Ocelot 专用发现适配仍不在支持范围。
+独立上游入口原样返回文档，不改写 `servers`、`paths`、`operationId`、schema 或相对 `$ref`。外部引用在解析时不会发起网络请求，UI 解析相对引用或执行 Try it out 的行为由原文档及宿主 UI 决定。合并使用 [独立入口](aggregation-merge.md)；宿主发现结果可由 [配置目录](aggregation-catalog.md) 发布，支持显式 Consul 健康查询和 Ocelot 固定前缀映射。非 UTF-8 内容和完整网关运行时不在支持范围。
 
 ### HTTP 失败结果
 

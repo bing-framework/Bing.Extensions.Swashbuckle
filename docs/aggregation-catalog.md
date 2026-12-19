@@ -60,7 +60,58 @@ app.Run();
 catalog.Update(_ => { }, expectedRevision: catalog.Current.Revision);
 ```
 
-配置目录不轮询任何发现服务，也不在发布时发起网络请求。宿主可以在已有 Consul、配置中心或网关路由回调中构造候选快照，再调用 `Update`；发现服务认证、服务 ID 到 URI 的映射及凭据来源由宿主负责。不增加 Ocelot/Consul 依赖，不接受请求方提供的 URL、query、Cookie 或 Authorization 作为上游配置。
+配置目录本身不轮询，也不在 `Update` 中发起网络请求。宿主可自行构造快照，也可使用下面的显式适配器。无需引用 Consul 或 Ocelot SDK，不允许浏览器提交服务地址、凭据或路由配置。
+
+## Consul 发现与 Ocelot 路由
+
+沿用上面的可更新注册。宿主在启动或配置变更时调用一次 `UpdateFromConsulAsync`，可以省略合并回调，或只在原有合并配置中使用 `AddOcelotRoutes`。下面的 `consul` 应由宿主长期复用，禁止自动重定向和 Cookie，不与文档请求共享认证信息。
+
+```csharp
+using var consul = new HttpClient(new SocketsHttpHandler
+{
+    AllowAutoRedirect = false, UseCookies = false
+})
+{
+    BaseAddress = new Uri("https://consul.internal/"),
+    Timeout = TimeSpan.FromSeconds(5)
+};
+consul.DefaultRequestHeaders.Add("X-Consul-Token",
+    builder.Configuration["Consul:Token"] ?? throw new InvalidOperationException("Missing Consul token."));
+using var routes = System.Text.Json.JsonDocument.Parse("""
+    {"Routes":[{"ServiceName":"orders-api","SwaggerKey":"orders",
+      "UpstreamPathTemplate":"/shop/{rest}","DownstreamPathTemplate":"/api/{rest}"}]}
+    """);
+var rules = new Dictionary<string, SwaggerConsulService>
+{
+    ["orders"] = new("orders-api",
+        new Uri("https://orders-a.internal:8443/openapi.json"),
+        new Uri("https://orders-b.internal:8443/openapi.json"))
+};
+await catalog.UpdateFromConsulAsync(consul, rules, options =>
+{
+    options.Services["orders"].Headers["Authorization"] =
+        builder.Configuration["SwaggerUpstreams:Orders:Authorization"]
+        ?? throw new InvalidOperationException("Missing document credential.");
+}, merge =>
+{
+    merge.GatewayServer = new Uri("https://gateway.example.com/");
+    merge.AddOcelotRoutes(routes.RootElement);
+}, cancellationToken: app.Lifetime.ApplicationStopping);
+```
+
+- **发现范围**：每次 1 至 32 个规则，服务 ID 与注册名使用 1 至 64 个 ASCII 字母、数字、下划线或连字符。专用客户端基址以斜线结尾；依次查询 [Consul Health API](https://developer.hashicorp.com/consul/api-docs/health) 的 `v1/health/service/{name}?passing=true`。客户端超时覆盖整批查询，每份响应最多 1 MiB。
+- **选择实例**：以宿主 URI 列表顺序为准，按注册名、`Service.Address`（空时使用 `Node.Address`）和端口匹配，忽略未通过检查的实例。不解析 DNS 别名，不从注册数据拼接 URI。例中两个地址都健康时始终选择 A；若 Consul 返回 IP，白名单也须使用匹配的 IP。只在文档请求中使用宿主配置的文档凭据。
+- **失败与撤销**：无健康匹配、ACL 过滤、超限或传输错误不发布部分服务；原目录和暖缓存保留。发现开始后版本已变化则拒绝迟到的结果。无实例不等于撤销；需立即撤销时主动调用 `Update` 发布新白名单。每次成功发布都会建立新缓存，建议由宿主在变更时触发。
+- **路由范围**：只导入宿主挑选的 [Ocelot Routes](https://ocelot.readthedocs.io/en/latest/features/routing.html) 对象数组。每个服务只允许一条规则，使用 `SwaggerKey`（未指定时用 `ServiceName`）作为目录 ID 和命名空间。两个模板都必须以同名的单一占位符结尾，例中下游 `/api/items` 改写为网关 `/shop/items`。非空方法限制、方法改写、上游主机或请求头条件、`ChangeDownstreamPathTemplate` 及重复服务会导致整批拒绝。该适配器不执行网关转发、鉴权或负载均衡，也不读取下游地址配置。
+
+复放含 Chromium 的真实 HTTP 契约测试（Consul 由本机 Kestrel 模拟，未启动实际网关）：
+
+```powershell
+npm ci --prefix tests/browser
+node tests/browser/node_modules/playwright/cli.js install chromium
+$env:BING_AGGREGATION_BROWSER = (Resolve-Path tests/browser/aggregation-discovery.cjs).Path
+dotnet test tests/Bing.Extensions.Swashbuckle.Aggregation.Tests -c Release --filter 'FullyQualifiedName~Consul|FullyQualifiedName~Ocelot'
+```
 
 ## 一致性和失败语义
 
@@ -71,7 +122,7 @@ catalog.Update(_ => { }, expectedRevision: catalog.Current.Revision);
 - 发布将旧版本标记退休并发送取消。尚未完成的旧请求返回 `ConfigurationChanged`，不会回填新缓存或返回部分合并。已在发布前完成的结果无法撤回；响应完成与配置发布按内部锁的先后顺序判定。
 - 调用方取消保留 `OperationCanceledException`。内部超时为 `Timeout`；可更新入口的超时覆盖整次合并，包括多个上游。旧快照在最后一个读取者退出后释放，整个目录共用一个 HTTP 客户端，目录关闭时释放一次。
 
-内建客户端禁止重定向和 Cookie 容器，沿用 [上游解析与传输限制](aggregation.md)。合并仍只接受 [OpenAPI 3.0 JSON](aggregation-merge.md)。同一配置版本不代表上游文档内容是分布式事务；需要内容一致性时应配置不可变版本文档 URI。
+内建客户端禁止重定向和 Cookie 容器，沿用 [上游解析与传输限制](aggregation.md)。[合并入口](aggregation-merge.md)可同时使用 JSON 和 YAML。Swagger 2.0 转成 3.0 后可与 3.0 合并，3.1 需单独合并。同一配置版本不代表上游文档内容是分布式事务；需要内容一致性时应配置不可变版本文档 URI。
 
 ## 资源和 HTTP 边界
 

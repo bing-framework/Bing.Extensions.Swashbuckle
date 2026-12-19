@@ -6,8 +6,12 @@ using Microsoft.Extensions.Options;
 /// <summary>仅用于本地演示；生产环境应使用宿主真正的 JWT/API Key 验证器。</summary>
 public sealed class DemoAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+#if NET8_0_OR_GREATER
+    public DemoAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder) : base(options, logger, encoder) { }
+#else
     public DemoAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, ISystemClock clock)
         : base(options, logger, encoder, clock) { }
+#endif
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {

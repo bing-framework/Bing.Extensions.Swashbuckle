@@ -32,11 +32,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Playwright restore failed.' }
           Push-Location tests/browser
           try {
-            npx playwright install chromium
-            if ($LASTEXITCODE -ne 0) { throw 'Fixed Chromium install failed.' }
+            npx playwright install chromium firefox webkit
+            if ($LASTEXITCODE -ne 0) { throw 'Browser install failed.' }
           } finally { Pop-Location }
-      - name: Verify codecs and generated HTTP clients
-        run: python eng/sdk/number-wire/verify.py --browser --artifacts artifacts/sdk-extension-20261204/ci
+      - name: Verify OpenAPI 3.0 generated clients
+        run: python eng/sdk/number-wire/verify.py --openapi 3.0 --browser chromium firefox webkit --artifacts artifacts/sdk-extension-20261204/ci/3.0
+      - name: Verify OpenAPI 3.1 generated clients
+        run: python eng/sdk/number-wire/verify.py --openapi 3.1 --browser chromium firefox webkit --artifacts artifacts/sdk-extension-20261204/ci/3.1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

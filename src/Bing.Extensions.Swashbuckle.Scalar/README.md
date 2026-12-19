@@ -1,6 +1,6 @@
 # Bing.Extensions.Swashbuckle.Scalar
 
-可选的 .NET 6 / .NET 10 Scalar 文档入口。保留原 Swagger UI，并复用 Bing 核心包的文档授权、PathBase 和路由配置。
+可选的 Scalar 文档入口，支持 netcoreapp3.1、net5.0、net6.0 和 net10.0。保留原 Swagger UI，并复用 Bing 核心包的文档授权、PathBase 和路由配置。
 
 ```csharp
 using Bing.Swashbuckle;

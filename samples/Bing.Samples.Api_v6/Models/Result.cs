@@ -13,19 +13,19 @@
         /// <summary>
         /// 消息
         /// </summary>
-        public string Message { get; set; }
+        public string Message { get; set; } = string.Empty;
 
         /// <summary>
         /// 返回消息
         /// </summary>
-        public object Data { get; set; }
+        public object? Data { get; set; }
 
         /// <summary>
         /// 请求成功
         /// </summary>
         /// <param name="data"></param>
         /// <returns></returns>
-        public static Result Success(object data = null)
+        public static Result Success(object? data = null)
         {
             var result = new Result();
             result.Code = 0;
