@@ -19,7 +19,8 @@ function dotnet {
 }
 & ./eng/export-documents.ps1
 """], cwd=folder, capture_output=True, text=True, check=True)
-            self.assertEqual(Path(result.stdout.strip()), root / "artifacts/openapi")
+            # Windows 运行器的 TEMP 可能使用 8.3 短路径，PowerShell 会展开目录名。
+            self.assertEqual(Path(result.stdout.strip()).resolve(), root.resolve() / "artifacts/openapi")
 
     def test_clean_checkout_reaches_tool_install(self):
         for script in ("generate-clients.ps1", "verify-enum-sdk.ps1"):
