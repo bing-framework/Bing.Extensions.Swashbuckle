@@ -16,7 +16,7 @@ namespace Bing.Samples.ApiGroup.Controllers
         /// <summary>
         /// 获取列表
         /// </summary>
-        [HttpGet]
+        [HttpGet(Name = "ListDemos")]
         public ActionResult<IEnumerable<string>> Get()
         {
             return new string[] { "value1", "value2" };
@@ -26,7 +26,7 @@ namespace Bing.Samples.ApiGroup.Controllers
         /// 获取详情
         /// </summary>
         /// <param name="id">标识</param>
-        [HttpGet("{id}")]
+        [HttpGet("{id}", Name = "GetDemo")]
         public ActionResult<string> Get(int id)
         {
             return "value";
@@ -36,7 +36,7 @@ namespace Bing.Samples.ApiGroup.Controllers
         /// 新增
         /// </summary>
         /// <param name="value">值</param>
-        [HttpPost]
+        [HttpPost(Name = "CreateDemo")]
         public void Post([FromBody] string value)
         {
         }
@@ -46,7 +46,7 @@ namespace Bing.Samples.ApiGroup.Controllers
         /// </summary>
         /// <param name="id">标识</param>
         /// <param name="value">值</param>
-        [HttpPut("{id}")]
+        [HttpPut("{id}", Name = "UpdateDemo")]
         public void Put(int id, [FromBody] string value)
         {
         }
@@ -55,7 +55,7 @@ namespace Bing.Samples.ApiGroup.Controllers
         /// 删除
         /// </summary>
         /// <param name="id">标识</param>
-        [HttpDelete("{id}")]
+        [HttpDelete("{id}", Name = "DeleteDemo")]
         public void Delete(int id)
         {
         }

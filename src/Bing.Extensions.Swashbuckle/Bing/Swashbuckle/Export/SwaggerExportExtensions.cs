@@ -58,7 +58,7 @@ public static class SwaggerExportExtensions
             options.TransformDocument?.Invoke(name, document);
             if (options.SerializeAsV2)
             {
-                PrepareSwagger2Security(document, name, logger);
+                Swagger2Security.Apply(document, name, logger);
                 SwaggerSingleExamples.Apply(document, logger);
             }
             var json = Serialize(document, options.SerializeAsV2, yaml: false);
@@ -93,33 +93,4 @@ public static class SwaggerExportExtensions
         if (version2) document.SerializeAsV2(writer); else document.SerializeAsV3(writer);
         return text.ToString();
     }
-
-    private static void PrepareSwagger2Security(OpenApiDocument document, string documentName, ILogger logger)
-    {
-        if (document.Components?.SecuritySchemes == null) return;
-        foreach (var entry in document.Components.SecuritySchemes)
-        {
-            var scheme = entry.Value;
-            if (scheme.Type == SecuritySchemeType.Http && string.Equals(scheme.Scheme, "bearer", StringComparison.OrdinalIgnoreCase))
-            {
-                // Swagger 2 没有 HTTP Bearer 类型。保持实际 Header 语义，完整前缀由调用者提供。
-                scheme.Type = SecuritySchemeType.ApiKey;
-                scheme.In = ParameterLocation.Header;
-                scheme.Name = "Authorization";
-                scheme.Description = (scheme.Description == null ? "" : scheme.Description + "\n") + "Enter the complete Authorization header value: Bearer <token>.";
-                scheme.Scheme = null;
-                scheme.BearerFormat = null;
-                logger.LogWarning("Swagger 2 export maps Bearer scheme {Scheme} in {Document} to an Authorization header API key; include the Bearer prefix.", entry.Key, documentName);
-                continue;
-            }
-            var supported = scheme.Type == SecuritySchemeType.ApiKey && (scheme.In == ParameterLocation.Header || scheme.In == ParameterLocation.Query)
-                || scheme.Type == SecuritySchemeType.Http && string.Equals(scheme.Scheme, "basic", StringComparison.OrdinalIgnoreCase);
-            if (scheme.Type == SecuritySchemeType.Http && supported) scheme.Scheme = "basic";
-            if (scheme.Type == SecuritySchemeType.OAuth2 && scheme.Flows != null)
-                supported = new[] { scheme.Flows.Implicit, scheme.Flows.Password, scheme.Flows.ClientCredentials, scheme.Flows.AuthorizationCode }.Count(flow => flow != null) == 1;
-            if (!supported)
-                throw new InvalidOperationException($"Swagger 2 export cannot represent security scheme '{entry.Key}' in document '{documentName}'. Use TransformDocument to select a Swagger 2-compatible scheme/flow, or export OpenAPI 3.");
-        }
-    }
-
 }

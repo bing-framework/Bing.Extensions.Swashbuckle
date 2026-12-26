@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../artifacts/native-openapi/sdk-3.1/csharp/native.cs" Link="Generated.cs" />
+    <Compile Include="../../artifacts/native-openapi/sdk-values/csharp/Values31.cs" Link="Values31.cs" />
+    <Compile Include="../../artifacts/native-openapi/sdk-values/csharp/Notices31.cs" Link="Notices31.cs" />
+    <Compile Include="../../artifacts/native-openapi/sdk-values/csharp/Dispatch31.cs" Link="Dispatch31.cs" />
+    <Compile Include="../../artifacts/native-openapi/sdk-values/csharp/Errors31.cs" Link="Errors31.cs" />
+  </ItemGroup>
+</Project>

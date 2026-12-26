@@ -1,0 +1,14 @@
+{% if ClassName == "__TYPE__" -%}
+{% for property in Properties -%}
+{% if property.Name == __KEY__ -%}
+public {{ ClassName }}() => {{ property.PropertyName }} = MappedDiscriminator()!;
+
+void System.Text.Json.Serialization.IJsonOnSerializing.OnSerializing()
+{
+    if (MappedDiscriminator() is not string expected || {{ property.PropertyName }} != expected{% if GenerateAdditionalPropertiesProperty %} ||
+        _additionalProperties?.ContainsKey(__KEY__) == true{% endif %})
+        throw new System.Text.Json.JsonException("Invalid __TYPE__ discriminator " + __KEY__);
+}
+{% endif -%}
+{% endfor -%}
+{% endif -%}

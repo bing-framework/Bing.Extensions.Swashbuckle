@@ -8,7 +8,7 @@ public static class MinimalDemoEndpoints
 {
     public static void MapMinimalDemo(this WebApplication app)
     {
-        var versions = app.NewApiVersionSet().HasApiVersion(new Asp.Versioning.ApiVersion(1, 0))
+        var versions = app.NewApiVersionSet().HasDeprecatedApiVersion(new Asp.Versioning.ApiVersion(1, 0))
             .HasApiVersion(new Asp.Versioning.ApiVersion(2, 0)).Build();
         var group = app.MapGroup("api/v{version:apiVersion}/minimal").WithApiVersionSet(versions)
             .WithSwaggerApiGroup(SampleGroup.Minimal).WithTags("Minimal API");

@@ -1,0 +1,41 @@
+{
+  "openapi": "3.1.1",
+  "info": { "title": "SDK 3.1 values", "version": "1" },
+  "paths": {
+    "/sdk/values": {
+      "post": {
+        "operationId": "EchoValue",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SampleValue" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Echo",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SampleValue" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SampleValue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value", "state", "code", "extra", "enabled", "steps"],
+        "properties": {
+          "value": { "type": ["integer", "string", "null"] },
+          "state": { "type": "string", "const": "approved" },
+          "code": { "type": "string", "enum": ["A"] },
+          "extra": true,
+          "enabled": { "const": true },
+          "reference": { "type": ["string", "integer", "null"] },
+          "locked": { "const": false },
+          "steps": { "type": "array", "items": { "type": ["boolean", "string"] } }
+        },
+        "examples": [{ "const": false, "type": ["object", "array"], "properties": { "sample": false } }]
+      }
+    }
+  }
+}

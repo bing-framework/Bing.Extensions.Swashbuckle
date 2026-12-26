@@ -53,7 +53,7 @@ UI 流程：登录 → 授权 → Try it out/多示例/上传 → 切换文档 �
 核心库源码、依赖图、目标框架、缓存路径和 NuGet 打包未受本批影响，复用 [第二批状态](batch-b-status.md) 的五目标构建、net6 **136/136**、net10 **138/138**、包消费者、审计及包检查。本批没有重复运行核心全套或缓存性能探针。
 
 - **BLOCKED_EXTERNAL**：GitHub Actions 尚未执行；本地 YAML 解析不代替实际 CI。历史 .NET 5 运行时验证缺口继续保留，不属于本批 SDK net6/net10 消费者结果。
-- **DOCUMENTED_LIMITATION**：NSwag 上游仍可能把必填 multipart 参数签名标成可选；覆盖模板在运行时拒绝缺失。TypeScript 使用 number，不能无损表示所有 int64/uint64；结构化错误可能直接抛出 DTO。
+- **DOCUMENTED_LIMITATION** 记录当时的必填 multipart 参数签名与 TypeScript 数值精度限制。此后通用 SDK 已在 08.5 统一封装结构化错误，原来直接捕获 DTO 的代码请参考 [HTTP 错误响应](sdk-generation.md#http-错误响应)。
 - **DEFERRED**：FluentValidation、替代 UI、企业 SSO/共享会话示例、网关聚合、其它 SDK 语言和 SDK 自动发包。不会在本批继续实施。
 
 命令与使用方法见 [SDK 生成指南](sdk-generation.md)。

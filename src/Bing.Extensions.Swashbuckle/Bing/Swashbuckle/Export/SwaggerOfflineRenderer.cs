@@ -22,7 +22,12 @@ internal static class SwaggerOfflineRenderer
     public static string Html(string name, string json, SwaggerExportPreset preset = SwaggerExportPreset.Full)
     {
         using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
+        return Html(name, json, preset, document.RootElement);
+    }
+
+    /// <summary>使用已解析的根节点渲染 HTML，完整版附录保留输入原文。</summary>
+    internal static string Html(string name, string json, SwaggerExportPreset preset, JsonElement root)
+    {
         var title = Text(root.GetProperty("info"), "title");
         var reading = preset == SwaggerExportPreset.Reading;
         var result = new StringBuilder("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
@@ -48,6 +53,7 @@ internal static class SwaggerOfflineRenderer
             result.Append("<article id=\"operation-").Append(index).Append("\"><h2>").Append(Encode(operation.Title))
                 .Append("</h2><h3>").Append(Encode(Text(operation.Value, "summary"))).Append("</h3><p class=\"description\">")
                 .Append(Encode(Text(operation.Value, "description"))).Append("</p>");
+            AppendLifecycle(result, operation.Value, true);
             AppendHtmlTables(result, root, operation.Path, operation.Value);
             if (!reading)
                 result.Append("<details data-export-raw><summary>请求、响应与示例定义</summary><pre>")
@@ -59,6 +65,7 @@ internal static class SwaggerOfflineRenderer
         {
             result.Append("<details data-schema id=\"").Append(SchemaId(schema.Name)).Append("\"><summary>").Append(Encode(schema.Name)).Append("</summary>");
             var resolved = Resolve(root, schema.Value);
+            AppendSchemaOverview(result, root, resolved, false);
             var propertyBudget = int.MaxValue;
             AppendProperties(result, root, resolved, false, ref propertyBudget);
             AppendComposition(result, root, resolved, false);
@@ -77,7 +84,12 @@ internal static class SwaggerOfflineRenderer
     public static string Markdown(string name, string json, SwaggerExportPreset preset = SwaggerExportPreset.Full)
     {
         using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
+        return Markdown(name, json, preset, document.RootElement);
+    }
+
+    /// <summary>与 HTML 共用同一份 JSON 解析结果。</summary>
+    internal static string Markdown(string name, string json, SwaggerExportPreset preset, JsonElement root)
+    {
         var reading = preset == SwaggerExportPreset.Reading;
         var result = new StringBuilder("# ").AppendLine(Escape(Text(root.GetProperty("info"), "title")))
             .AppendLine().Append("文档：").AppendLine(Escape(name)).AppendLine()
@@ -89,6 +101,7 @@ internal static class SwaggerOfflineRenderer
             result.Append("## ").AppendLine(Escape(operation.Title)).AppendLine()
                 .AppendLine(Escape(Text(operation.Value, "summary"))).AppendLine()
                 .AppendLine(Escape(Text(operation.Value, "description"))).AppendLine();
+            AppendLifecycle(result, operation.Value, false);
             result.AppendLine("### 参数").AppendLine().AppendLine("| 名称 | 位置 | 必填 | 类型 / 模型 | 说明 |").AppendLine("| --- | --- | --- | --- | --- |");
             foreach (var parameter in Parameters(root, operation.Path, operation.Value))
             {
@@ -104,6 +117,7 @@ internal static class SwaggerOfflineRenderer
                     .Append("必填：").AppendLine(Required(body));
                 AppendMarkdownContent(result, root, body);
                 result.AppendLine();
+                AppendInlineProperties(result, root, body, "请求", true);
                 if (reading) AppendMarkdownExamples(result, body, "请求");
             }
             result.AppendLine().AppendLine("### 响应").AppendLine().AppendLine("| 状态 | 说明 | 媒体类型 / 模型 |").AppendLine("| --- | --- | --- |");
@@ -115,12 +129,13 @@ internal static class SwaggerOfflineRenderer
                 result.AppendLine(" |");
             }
             result.AppendLine();
-            if (reading)
+            foreach (var response in Responses(operation.Value))
             {
-                foreach (var response in Responses(operation.Value))
-                    AppendMarkdownExamples(result, Resolve(root, response.Value), "响应 " + response.Name);
+                var value = Resolve(root, response.Value);
+                AppendInlineProperties(result, root, value, "响应 " + response.Name, true);
+                if (reading) AppendMarkdownExamples(result, value, "响应 " + response.Name);
             }
-            else result.AppendLine(Fence(operation.Value.GetRawText())).AppendLine();
+            if (!reading) result.AppendLine(Fence(operation.Value.GetRawText())).AppendLine();
         }
         result.AppendLine("## 模型索引").AppendLine();
         foreach (var schema in Schemas(root))
@@ -128,6 +143,7 @@ internal static class SwaggerOfflineRenderer
             result.Append("<a id=\"").Append(SchemaId(schema.Name)).AppendLine("\"></a>")
                 .Append("### ").AppendLine(Escape(schema.Name)).AppendLine();
             var resolved = Resolve(root, schema.Value);
+            AppendSchemaOverview(result, root, resolved, true);
             var propertyBudget = int.MaxValue;
             AppendProperties(result, root, resolved, true, ref propertyBudget);
             AppendComposition(result, root, resolved, true);
@@ -142,16 +158,45 @@ internal static class SwaggerOfflineRenderer
         if (value.TryGetProperty("content", out var content))
         {
             foreach (var media in content.EnumerateObject())
-                Append(media.Value, label + " " + media.Name);
+            {
+                var title = label + " " + media.Name;
+                AppendSchemaExamples(result, media.Value, title, true);
+                if (media.Value.TryGetProperty("schema", out var schema))
+                    AppendSchemaExamples(result, schema, title + " Schema", true);
+            }
         }
-        else Append(value, label); // Swagger 2 的响应示例直接位于 examples。
+        else AppendSchemaExamples(result, value, label, true); // Swagger 2 的响应示例直接位于 examples。
+    }
 
-        void Append(JsonElement source, string title)
+    /// <summary>两种离线格式共用操作的生命周期信息，仅将 HTTP(S) 地址渲染为可点击链接。</summary>
+    private static void AppendLifecycle(StringBuilder result, JsonElement operation, bool html)
+    {
+        void Line(string content)
         {
-            foreach (var name in new[] { "example", "examples" })
-                if (source.TryGetProperty(name, out var example))
-                    result.AppendLine().Append("#### ").Append(Escape(title)).AppendLine(" 示例").AppendLine()
-                        .AppendLine(Fence(example.GetRawText())).AppendLine();
+            if (html) result.Append("<p>").Append(content).Append("</p>");
+            else result.AppendLine(content).AppendLine();
+        }
+
+        string LabelText(string value) => html ? Encode(value) : Escape(value);
+        if (operation.TryGetProperty("deprecated", out var deprecated) && deprecated.ValueKind == JsonValueKind.True)
+            Line("已弃用");
+        var sunset = Text(operation, "x-sunset");
+        if (sunset.Length > 0) Line("退役时间：" + LabelText(sunset));
+        var successor = Text(operation, "x-successor-version");
+        if (successor.Length > 0) Line("替代版本：" + LabelText(successor));
+        if (!operation.TryGetProperty("x-version-links", out var links) || links.ValueKind != JsonValueKind.Array) return;
+        foreach (var link in links.EnumerateArray())
+        {
+            var href = Text(link, "href");
+            if (href.Length == 0) continue;
+            var title = Text(link, "title");
+            var label = LabelText(title.Length == 0 ? href : title);
+            if (Uri.TryCreate(href, UriKind.Absolute, out var uri) && (uri.Scheme == "https" || uri.Scheme == "http"))
+            {
+                var url = Encode(uri.AbsoluteUri);
+                Line("迁移说明：" + (html ? $"<a href=\"{url}\">{label}</a>" : $"[{label}](<{url}>)"));
+            }
+            else Line("迁移说明：" + (title.Length == 0 ? "" : label + " · ") + LabelText(href));
         }
     }
 
@@ -171,6 +216,7 @@ internal static class SwaggerOfflineRenderer
             body = Resolve(root, body);
             result.Append("<h3>请求体</h3><p>").Append(Encode(Label(body, "description"))).Append(" · 必填：").Append(Required(body)).Append("</p>");
             AppendContent(result, root, body);
+            AppendInlineProperties(result, root, body, "请求", false);
         }
         result.Append("<h3>响应</h3><table><thead><tr><th>状态</th><th>说明</th><th>媒体类型 / 模型 / 示例</th></tr></thead><tbody>");
         foreach (var response in Responses(operation))
@@ -181,6 +227,24 @@ internal static class SwaggerOfflineRenderer
             result.Append("</td></tr>");
         }
         result.Append("</tbody></table>");
+        foreach (var response in Responses(operation))
+            AppendInlineProperties(result, root, Resolve(root, response.Value), "响应 " + response.Name, false);
+    }
+
+    /// <summary>内联对象没有模型索引项，在请求或响应表格外展示其字段和必填状态。</summary>
+    private static void AppendInlineProperties(StringBuilder result, JsonElement root, JsonElement value, string label, bool markdown)
+    {
+        if (!value.TryGetProperty("content", out var content)) return;
+        foreach (var media in content.EnumerateObject())
+        {
+            if (!media.Value.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.Object ||
+                !schema.TryGetProperty("properties", out var properties) || properties.ValueKind != JsonValueKind.Object) continue;
+            var title = label + " " + media.Name + " 属性";
+            if (markdown) result.Append("#### ").AppendLine(Cell(title)).AppendLine();
+            else result.Append("<h4>").Append(Encode(title)).Append("</h4>");
+            var budget = int.MaxValue;
+            AppendProperties(result, root, schema, markdown, ref budget);
+        }
     }
 
     private static void AppendContent(StringBuilder result, JsonElement root, JsonElement value)
@@ -194,10 +258,13 @@ internal static class SwaggerOfflineRenderer
                 foreach (var exampleName in new[] { "example", "examples" })
                     if (media.Value.TryGetProperty(exampleName, out var examples))
                         result.Append("<details><summary>示例</summary><pre>").Append(Encode(examples.GetRawText())).Append("</pre></details>");
+                if (media.Value.TryGetProperty("schema", out var schema))
+                    AppendSchemaExamples(result, schema, "Schema", false);
             }
         else
         {
-            AppendSchemaLink(result, root, value);
+            if (value.TryGetProperty("schema", out _) || value.TryGetProperty("$ref", out _))
+                AppendSchemaLink(result, root, value);
             if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("examples", out var examples))
                 result.Append("<details><summary>示例</summary><pre>").Append(Encode(examples.GetRawText())).Append("</pre></details>");
         }
@@ -212,7 +279,8 @@ internal static class SwaggerOfflineRenderer
     {
         if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Object)
         {
-            AppendSchemaType(result, root, value, true);
+            if (value.ValueKind == JsonValueKind.Object && (value.TryGetProperty("schema", out _) || value.TryGetProperty("$ref", out _)))
+                AppendSchemaType(result, root, value, true);
             return;
         }
         var separator = "";
@@ -241,27 +309,22 @@ internal static class SwaggerOfflineRenderer
             return;
         }
         var reference = Text(schema, "$ref");
-        if (reference.Length > 0)
-        {
-            var segments = PointerSegments(reference);
-            var modelName = segments.Length == 3 && segments[0] == "components" && segments[1] == "schemas" ? segments[2]
-                : segments.Length == 2 && segments[0] == "definitions" ? segments[1] : null;
-            if (modelName != null && TryPointer(root, reference, out _) && Schemas(root).Any(item => item.Name == modelName)
-                && Text(Resolve(root, schema), "$ref").Length == 0)
-            {
-                // 浏览器需要再解码一次，才能命中包含百分号的原始模型 id。
-                var target = Uri.EscapeDataString(SchemaId(modelName));
-                if (markdown) result.Append('[').Append(Cell(modelName)).Append("](#").Append(target).Append(')');
-                else result.Append("<a href=\"#").Append(target).Append("\">").Append(Encode(modelName)).Append("</a>");
-            }
-            else AppendData(result, reference, markdown);
-            return;
-        }
+        if (reference.Length > 0) { AppendReference(result, root, reference, markdown); return; }
         var type = Text(schema, "type");
-        var wrote = type.Length > 0;
-        if (type == "array" && schema.TryGetProperty("items", out var items))
+        // OpenAPI 3.1 使用 JSON Schema 类型数组表示联合类型，保留 null 分支。
+        var hasArray = type == "array";
+        if (schema.TryGetProperty("type", out var types) && types.ValueKind == JsonValueKind.Array)
         {
-            result.Append("array / ");
+            var names = types.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                .Select(item => item.GetString()).ToArray();
+            type = string.Join(" / ", names);
+            hasArray = names.Contains("array");
+        }
+        var wrote = type.Length > 0;
+        if (hasArray && schema.TryGetProperty("items", out var items))
+        {
+            AppendData(result, type, markdown);
+            result.Append(" / ");
             AppendSchemaType(result, root, items, markdown, depth + 1, ref remaining);
         }
         else if (wrote)
@@ -287,6 +350,74 @@ internal static class SwaggerOfflineRenderer
             wrote = true;
         }
         if (!wrote) result.Append(schema.TryGetProperty("properties", out _) ? "object" : "{}");
+        // 仅 OpenAPI 3.0 用 nullable 修饰同一 Schema 的显式类型。3.1 直接声明 null 分支。
+        if (type.Length > 0 && schema.TryGetProperty("nullable", out var nullable) && nullable.ValueKind == JsonValueKind.True
+            && Text(root, "openapi").StartsWith("3.0.", StringComparison.Ordinal))
+            result.Append(" / null");
+    }
+
+    /// <summary>模型引用和判别映射只链接到本文档中可解析的模型。</summary>
+    private static void AppendReference(StringBuilder result, JsonElement root, string reference, bool markdown)
+    {
+        var segments = PointerSegments(reference);
+        var modelName = segments.Length == 3 && segments[0] == "components" && segments[1] == "schemas" ? segments[2]
+            : segments.Length == 2 && segments[0] == "definitions" ? segments[1] : null;
+        if (modelName != null && TryPointer(root, reference, out var model) && Schemas(root).Any(item => item.Name == modelName)
+            && Text(Resolve(root, model), "$ref").Length == 0)
+        {
+            // 浏览器需要再解码一次，才能命中包含百分号的原始模型 id。
+            var target = Uri.EscapeDataString(SchemaId(modelName));
+            if (markdown) result.Append('[').Append(Cell(modelName)).Append("](#").Append(target).Append(')');
+            else result.Append("<a href=\"#").Append(target).Append("\">").Append(Encode(modelName)).Append("</a>");
+        }
+        else AppendData(result, reference, markdown);
+    }
+
+    /// <summary>展示具名模型的联合类型、显式判别映射和示例，不推断未声明的分支。</summary>
+    private static void AppendSchemaOverview(StringBuilder result, JsonElement root, JsonElement schema, bool markdown)
+    {
+        var start = markdown ? "" : "<p>";
+        var end = markdown ? "\n\n" : "</p>";
+        if (schema.ValueKind != JsonValueKind.Object ||
+            (schema.TryGetProperty("type", out _) && Text(schema, "type") != "object"))
+        {
+            result.Append(start).Append("类型：");
+            AppendSchemaType(result, root, schema, markdown);
+            result.Append(end);
+        }
+        if (schema.ValueKind != JsonValueKind.Object) return;
+        AppendSchemaExamples(result, schema, "模型", markdown);
+        if (!schema.TryGetProperty("discriminator", out var discriminator)) return;
+        var key = discriminator.ValueKind == JsonValueKind.String ? discriminator.GetString() : Text(discriminator, "propertyName");
+        if (string.IsNullOrEmpty(key)) return;
+        result.Append(start).Append("判别字段：");
+        AppendData(result, key, markdown);
+        result.Append(end);
+        if (discriminator.ValueKind != JsonValueKind.Object || !discriminator.TryGetProperty("mapping", out var mapping)
+            || mapping.ValueKind != JsonValueKind.Object) return;
+        foreach (var entry in mapping.EnumerateObject())
+        {
+            if (entry.Value.ValueKind != JsonValueKind.String) continue;
+            result.Append(start);
+            AppendData(result, entry.Name, markdown);
+            result.Append(" → ");
+            AppendReference(result, root, entry.Value.GetString(), markdown);
+            result.Append(end);
+        }
+    }
+
+    /// <summary>直接输出示例的 JSON 片段，避免把大整数和小数转换为浮点数。</summary>
+    private static void AppendSchemaExamples(StringBuilder result, JsonElement schema, string label, bool markdown)
+    {
+        if (schema.ValueKind != JsonValueKind.Object) return;
+        foreach (var name in new[] { "example", "examples" })
+        {
+            if (!schema.TryGetProperty(name, out var example)) continue;
+            if (markdown) result.Append("#### ").Append(Cell(label)).AppendLine(" 示例").AppendLine()
+                .AppendLine(Fence(example.GetRawText())).AppendLine();
+            else result.Append("<details><summary>").Append(Encode(label)).Append(" 示例</summary><pre>")
+                .Append(Encode(example.GetRawText())).Append("</pre></details>");
+        }
     }
 
     private static void AppendData(StringBuilder result, string value, bool markdown) => result.Append(markdown ? Cell(value) : Encode(value));
@@ -336,7 +467,7 @@ internal static class SwaggerOfflineRenderer
         var truncated = false;
         foreach (var property in properties.EnumerateObject())
         {
-            if (property.Value.ValueKind != JsonValueKind.Object) continue;
+            if (property.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.True or JsonValueKind.False)) continue;
             if (remaining <= 0) { truncated = true; break; }
             remaining--;
             if (markdown)
@@ -362,6 +493,9 @@ internal static class SwaggerOfflineRenderer
             result.Append("</tbody></table>");
             if (truncated) result.Append("<p>组合属性超过展示上限，完整定义见原始文档。</p>");
         }
+        if (!truncated)
+            foreach (var property in properties.EnumerateObject())
+                AppendSchemaExamples(result, property.Value, property.Name, markdown);
     }
 
     // 离线引用只读取当前 JSON。失败保留原始引用，不能伪造空对象或发起网络请求。
@@ -432,7 +566,7 @@ internal static class SwaggerOfflineRenderer
     private static IEnumerable<(string Title, JsonElement Value, JsonElement Path)> Operations(JsonElement root)
     {
         if (!root.TryGetProperty("paths", out var paths)) yield break;
-        foreach (var path in paths.EnumerateObject().OrderBy(item => item.Name, StringComparer.Ordinal))
+        foreach (var path in paths.EnumerateObject().Where(item => item.Name.StartsWith("/", StringComparison.Ordinal)).OrderBy(item => item.Name, StringComparer.Ordinal))
         foreach (var operation in path.Value.EnumerateObject().Where(item => Methods.Contains(item.Name)).OrderBy(item => item.Name, StringComparer.Ordinal))
             yield return (operation.Name.ToUpperInvariant() + " " + path.Name, operation.Value, path.Value);
     }

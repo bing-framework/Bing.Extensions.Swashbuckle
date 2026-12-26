@@ -64,6 +64,14 @@ catalog.Update(_ => { }, expectedRevision: catalog.Current.Revision);
 
 ## Consul 发现与 Ocelot 路由
 
+### 与 F13 设计建议的差异
+
+设计建议优先评估 MMLib.SwaggerForOcelot。这里的交付目标是把已有路由转换为独立聚合包的路径规则，让静态目录和 Consul 目录共用文档合并、命名冲突检查及缓存。宿主无需运行 Ocelot，因此没有引入 MMLib 中间件，也没有实现其配置或运行时行为的完整兼容。
+
+导入前由宿主筛选可表示的路由。现有服务与本批规则合计上限为 32。转换器只检查下文列出的字段，未识别的网关选项不会自动转换或保证被拒绝。若路径依赖其他网关逻辑，应保留独立文档入口。自动化证据见 [OcelotRouteTests](../tests/Bing.Extensions.Swashbuckle.Aggregation.Tests/OcelotRouteTests.cs) 和 [CatalogEndpointTests](../tests/Bing.Extensions.Swashbuckle.Aggregation.Tests/CatalogEndpointTests.cs)。实际网关仍需对照转发地址和文档路径验收。
+
+### 宿主接入
+
 沿用上面的可更新注册。宿主在启动或配置变更时调用一次 `UpdateFromConsulAsync`，可以省略合并回调，或只在原有合并配置中使用 `AddOcelotRoutes`。下面的 `consul` 应由宿主长期复用，禁止自动重定向和 Cookie，不与文档请求共享认证信息。
 
 ```csharp

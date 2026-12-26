@@ -17,6 +17,11 @@ namespace Bing.Samples.Common
     /// </summary>
     public static class StartupConfig
     {
+        // 未显式命名的旧示例按方法和路由区分同名操作，仅影响示例宿主。
+        private static string SampleOperationId(Microsoft.AspNetCore.Mvc.ApiExplorer.ApiDescription api) =>
+            api.ActionDescriptor.AttributeRouteInfo?.Name ??
+            api.HttpMethod + "_" + System.Text.RegularExpressions.Regex.Replace(api.RelativePath, @"[^a-zA-Z0-9]+", "_").Trim('_');
+
         #region API
 
         /// <summary>
@@ -31,6 +36,7 @@ namespace Bing.Samples.Common
             options.EnableCached = true;
             options.AddSwaggerGenAction = config =>
             {
+                config.CustomOperationIds(SampleOperationId);
                 var basePath = AppContext.BaseDirectory;
                 var xmlPath = Path.Combine(basePath, "Bing.Samples.Api.xml");
                 config.IncludeXmlComments(xmlPath, true);
@@ -84,8 +90,8 @@ namespace Bing.Samples.Common
 
                 // 启用默认值
                 config.EnableDefaultValue();
-                // 配置自定义操作标识
-                config.CustomOperationIds(apiDesc => apiDesc.TryGetMethodInfo(out var methodInfo) ? methodInfo.Name : null);
+                // Swagger 2 单个文件控件绑定集合字段，服务端仍可接收同名多文件。
+                config.MapType<IFormFileCollection>(() => new OpenApiSchema { Type = "file", Description = "多文件请重复提交 collection 字段" });
                 // 显示方法计数
                 config.ShowActionCount();
                 config.MapType<IFormFile>(() => new OpenApiSchema() { Type = "file" });
@@ -129,6 +135,7 @@ namespace Bing.Samples.Common
             options.ApiGroupType = typeof(ApiGroupSample);
             options.AddSwaggerGenAction = config =>
             {
+                config.CustomOperationIds(SampleOperationId);
                 var basePath = AppContext.BaseDirectory;
                 var xmlPath = Path.Combine(basePath, "Bing.Samples.ApiGroup.xml");
                 config.IncludeXmlComments(xmlPath, true);
@@ -206,6 +213,7 @@ namespace Bing.Samples.Common
             options.EnableApiVersion = true;
             options.AddSwaggerGenAction = config =>
             {
+                config.CustomOperationIds(SampleOperationId);
                 var basePath = AppContext.BaseDirectory;
                 var xmlPath = Path.Combine(basePath, "Bing.Samples.MultipleVersion.xml");
                 config.IncludeXmlComments(xmlPath, true);
@@ -284,6 +292,7 @@ namespace Bing.Samples.Common
             options.ApiGroupType = typeof(ApiGroupSample);
             options.AddSwaggerGenAction = config =>
             {
+                config.CustomOperationIds(SampleOperationId);
                 var basePath = AppContext.BaseDirectory;
                 var xmlPath = Path.Combine(basePath, "Bing.Samples.MultipleVersionWithGroup.xml");
                 config.IncludeXmlComments(xmlPath, true);
@@ -365,6 +374,7 @@ namespace Bing.Samples.Common
             //});
             options.AddSwaggerGenAction = config =>
             {
+                config.CustomOperationIds(SampleOperationId);
                 var basePath = AppContext.BaseDirectory;
                 var xmlPath = Path.Combine(basePath, "Bing.Samples.NoApiGroup.xml");
                 config.IncludeXmlComments(xmlPath, true);

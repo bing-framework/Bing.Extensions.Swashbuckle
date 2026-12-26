@@ -1,0 +1,17 @@
+{% template Client.ProcessResponse.ReadHeaders %}
+{% for response in operation.Responses -%}
+if (status === {{ response.StatusCode }}{% if response.CheckChunkedStatusCode %} || status === 206{% endif %}) {
+    {% template Client.ProcessResponse.Status %}
+} else {% endfor -%}
+{% if operation.HasDefaultResponse -%}
+{
+{%-     assign response = operation.DefaultResponse -%}
+    {% template Client.ProcessResponse.Status %}
+}
+{%- else %}if (status !== 200 && status !== 204) {
+    {% template Client.ProcessResponse.ReadBodyStart %}
+    return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+    {% template Client.ProcessResponse.ReadBodyEnd %}
+}
+{% template Client.ProcessResponse.Return -%}
+{% endif -%}

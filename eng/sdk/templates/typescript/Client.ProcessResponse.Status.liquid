@@ -1,0 +1,17 @@
+{% if response.IsSuccess or response.IsPlainText or response.HasType == false -%}
+{% template Client.ProcessResponse.HandleStatusCode %}
+{% else -%}
+return response.text().then(text => {
+    const mediaType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    let result: {{ response.Type }} | undefined;
+    if (text.trim() && (!mediaType || mediaType.endsWith("/json") || mediaType.endsWith("+json"))) {
+        try {
+            const value = JSON.parse(text, this.jsonParseReviver);
+            result = {% if response.ExtensionData.x-bing-sdk-reader %}{{ response.ExtensionData.x-bing-sdk-reader }}(value){% else %}value{% endif %};
+        } catch (cause) {
+            throw Object.assign(new ApiException("{{ response.ExceptionDescription }}", status, text, _headers, undefined), { cause });
+        }
+    }
+    return throwException("{{ response.ExceptionDescription }}", status, text, _headers, result);
+});
+{% endif -%}

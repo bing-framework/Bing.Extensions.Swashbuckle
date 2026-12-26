@@ -1,0 +1,43 @@
+namespace {{ Namespace }}
+{
+    using System.Text.Json;
+    using System.Text.Json.Serialization;
+
+    /// <summary>保留 JSON 原始类型，在读写时检查此字段允许的值。</summary>
+    [JsonConverter(typeof(__TYPE__Converter))]
+    public sealed class __TYPE__
+    {
+        public JsonElement __PAYLOAD__ { get; }
+
+        // NSwag 初始化必填对象属性时使用无参构造。未赋值的实例不能写入请求。
+        public __TYPE__() { }
+
+        public __TYPE__(JsonElement value)
+        {
+            var kind = value.ValueKind;
+            if (kind == JsonValueKind.Undefined || !(__CHECK__))
+                throw new JsonException("Invalid __TYPE__ value.");
+            __PAYLOAD__ = value.Clone();
+        }
+
+__INTEGER_RULE__
+        public sealed class __TYPE__Converter : JsonConverter<__TYPE__>
+        {
+            // 显式 JSON null 也经过约束检查，和未设置的可选属性区分。
+            public override bool HandleNull => true;
+
+            public override __TYPE__ Read(ref Utf8JsonReader reader, System.Type type, JsonSerializerOptions options)
+            {
+                using var document = JsonDocument.ParseValue(ref reader);
+                return new __TYPE__(document.RootElement);
+            }
+
+            public override void Write(Utf8JsonWriter writer, __TYPE__ value, JsonSerializerOptions options)
+            {
+                if (value is null || value.__PAYLOAD__.ValueKind == JsonValueKind.Undefined)
+                    throw new JsonException("Missing __TYPE__ value.");
+                value.__PAYLOAD__.WriteTo(writer);
+            }
+        }
+    }
+}

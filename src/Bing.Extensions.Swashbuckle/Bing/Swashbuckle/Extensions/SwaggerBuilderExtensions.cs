@@ -38,8 +38,15 @@ public static class SwaggerBuilderExtensions
         var swagger = new SwaggerOptions();
         options.InitSwaggerOptions(swagger);
         if (swagger.SerializeAsV2)
-            swagger.PreSerializeFilters.Insert(0, (document, _) => SwaggerSingleExamples.Apply(document,
-                app.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Bing.Swashbuckle.Examples")));
+        {
+            var logs = app.ApplicationServices.GetRequiredService<ILoggerFactory>();
+            var examples = logs.CreateLogger("Bing.Swashbuckle.Examples");
+            var security = logs.CreateLogger("Bing.Swashbuckle.Security");
+            swagger.PreSerializeFilters.Insert(0, (document, _) => SwaggerSingleExamples.Apply(document, examples));
+            // 宿主可先通过自己的过滤器为 Swagger 2 选择兼容方案。
+            swagger.PreSerializeFilters.Add((document, request) =>
+                Swagger2Security.Apply(document, request.Path.Value, security));
+        }
         var ui = new SwaggerUIOptions();
         options.InitSwaggerUiOptions(ui);
         ui.RoutePrefix = (ui.RoutePrefix ?? string.Empty).Trim('/');

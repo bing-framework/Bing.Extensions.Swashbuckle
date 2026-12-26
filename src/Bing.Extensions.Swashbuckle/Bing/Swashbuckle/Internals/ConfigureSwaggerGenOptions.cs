@@ -1,3 +1,5 @@
+using Bing.Swashbuckle.Filters.Operations;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -9,6 +11,8 @@ internal sealed class ConfigureSwaggerGenOptions : IConfigureOptions<SwaggerGenO
     public ConfigureSwaggerGenOptions(BuildContext context) => _context = context;
     public void Configure(SwaggerGenOptions options)
     {
+        if (_context.ExOptions.EnableApiVersion)
+            options.OperationFilter<ApiVersionDeprecationOperationFilter>(_context.ExOptions.ApiVersionSuccessors);
         _context.ExOptions.InitSwaggerGenOptions(options);
         _context.Build(options);
         _context.GenerationSettings = new SwaggerGenerationSettings(_context.ExOptions);

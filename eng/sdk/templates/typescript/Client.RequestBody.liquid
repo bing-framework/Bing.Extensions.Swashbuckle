@@ -81,6 +81,10 @@ const content_ = Object.keys({{ operation.ContentParameter.VariableName }} as an
 {%-         elsif operation.HasPlainTextBodyParameter -%}
 const content_ = {{ operation.ContentParameter.VariableName }};
 {%-         else -%}
+{%-             if operation.ExtensionData.x-bing-sdk-check -%}
+if ({{ operation.ContentParameter.VariableName }} != null)
+    {{ operation.ExtensionData.x-bing-sdk-check }}({{ operation.ContentParameter.VariableName }});
+{%-             endif -%}
 const content_ = JSON.stringify({{ operation.ContentParameter.VariableName }});
 {%-         endif -%}
 {%-     else -%}

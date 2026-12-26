@@ -7,6 +7,7 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 var exportDirectory = builder.Configuration["export-openapi"];
+var swagger2 = builder.Configuration.GetValue<bool>("export-swagger2");
 if (!string.IsNullOrWhiteSpace(exportDirectory))
     builder.Services.AddSingleton<Microsoft.AspNetCore.Hosting.Server.IServer, OfflineExportServer>();
 builder.Services.AddControllers();
@@ -28,6 +29,9 @@ builder.Services.AddApiVersioning(options =>
     options.DefaultApiVersion = new Asp.Versioning.ApiVersion(1, 0);
     options.AssumeDefaultVersionWhenUnspecified = true;
     options.ReportApiVersions = true;
+    // 示例退役策略仅应用于 1.0，实际日期和迁移地址由宿主提供。
+    options.Policies.Sunset(1, 0).Effective(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero))
+        .Link("https://api.example.test/migrate/v2").Title("Migrate to v2");
 }).AddMvc().AddApiExplorer(options =>
 {
     options.GroupNameFormat = "'v'VVV";
@@ -37,8 +41,10 @@ builder.Services.AddSwaggerEx(options =>
 {
     options.ProjectName = ".NET 10 Swagger 示例";
     options.RoutePrefix = "docs";
+    options.UseSwaggerAction = swagger => swagger.SerializeAsV2 = swagger2;
     options.EnableCustomIndex = true;
     options.EnableApiVersion = true;
+    options.ApiVersionSuccessors["1.0"] = "v2";
     options.EnableCached = true;
     options.ApiGroupType = typeof(SampleGroup);
     // 示例凭据仅用于本地演示；部署时从密钥配置提供，不要沿用演示密码。
@@ -109,7 +115,7 @@ if (!string.IsNullOrWhiteSpace(exportDirectory))
         {
             options.OutputDirectory = exportDirectory;
             options.Preset = builder.Configuration.GetValue<SwaggerExportPreset>("export-preset");
-            options.SerializeAsV2 = builder.Configuration.GetValue<bool>("export-swagger2");
+            options.SerializeAsV2 = swagger2;
             options.TransformDocument = (_, document) => document.Servers = new List<OpenApiServer>
                 { new() { Url = "https://api.example.test" } };
         });

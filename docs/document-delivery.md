@@ -75,6 +75,31 @@ services.AddSwaggerGen(options => options.IncludeXmlCommentsFromAssemblies(xml =
 
 聚合结果交给 Swashbuckle 原有 XML 过滤器，不改变它对 `$ref`、响应说明、参数说明的语义。方法 `remarks` 可进入操作描述，属性 `example` 可进入属性 schema 示例；已验证泛型属性 schema 描述可展示映射后的 `typeparamref`，其他位置能否展示由原生过滤器决定，`value` 和 `typeparam` 仅保证聚合 XML 的处理。不需要 `AddSwaggerEx`。隐式继承依赖反射元数据；单文件部署、裁剪部署应显式提供 XML 并保留相关反射元数据。多重绑定的可空消歧还需要可读取的程序集文件，单独指定 `cref` 不保证能够完成所需的泛型参数映射。
 
+## XML、Annotations 与多态响应
+
+运行 `dotnet run --project samples/Bing.Samples.ApiGroup`，查看 `/swagger/Demo/swagger.json`，然后请求 `/api/notices/email`、`/api/notices/sms` 和 `/api/notices/unknown`。前两次返回不同的 200 响应，最后一次返回 404。示例使用 .NET 10、Newtonsoft 的原始属性名和 Swashbuckle.AspNetCore.Annotations 7.3.2。
+
+[Startup](../samples/Bing.Samples.ApiGroup/Startup.cs) 在公共配置的 `IncludeXmlComments` 之后追加生成器配置，保留原有分组和过滤器。以下是该示例的注册顺序。
+
+```csharp
+o.AddSwaggerGenAction += swagger =>
+{
+    swagger.EnableAnnotations();
+    swagger.UseOneOfForPolymorphism();
+    swagger.UseAllOfForInheritance();
+    swagger.SelectSubTypesUsing(t => t == typeof(Notice)
+        ? new[] { typeof(EmailNotice), typeof(SmsNotice) } : Type.EmptyTypes);
+    swagger.SelectDiscriminatorNameUsing(t => t == typeof(Notice) ? nameof(Notice.Kind) : null);
+    swagger.SelectDiscriminatorValueUsing(t => t == typeof(EmailNotice) ? "email"
+        : t == typeof(SmsNotice) ? "sms" : null);
+    swagger.SchemaFilter<NoticeSchemaFilter>();
+};
+```
+
+- [控制器与模型](../samples/Bing.Samples.ApiGroup/NoticesController.cs) 中，`SwaggerOperation` 覆盖 XML 摘要并固定操作名，未指定的描述沿用 XML remarks。`SwaggerResponse` 声明状态码和响应类型，`SwaggerSchema` 覆盖 Id 的说明。该优先级取决于过滤器注册顺序。
+- 200 响应用 `oneOf` 选择渠道，子类用 `allOf` 引用基类。每个子模式都检查整个对象，示例过滤器允许另一侧的字段，并为每个子类限定唯一的 Kind 值。运行时由模型返回对应字符串，生成器不会配置 JSON 反序列化。改用驼峰命名时需同步更改判别字段和过滤器的属性名。
+- 示例开启缓存。用 `ExportSwaggerAsync` 选择 Demo 并导出 OpenAPI 3 JSON，可核对 `GetNotice`、两个分支和映射。Swagger 2 无法等价表达 `oneOf` 和这组判别映射。此配方仅示范响应，不承诺多态请求绑定。
+
 ## 离线导出
 
 应用完成路由映射、ApiExplorer 初始化后调用：
@@ -101,11 +126,39 @@ await app.Services.ExportSwaggerAsync(export =>
 
 默认导出 OpenAPI 3；`SerializeAsV2=true` 导出 Swagger 2，多示例沿用 Single 规则：优先 `default`，否则按名称 Ordinal 取首项，并通过日志记录省略。UInt64 大整数在 JSON/YAML 中仍为精确数字，枚举扩展及示例都保留。
 
-Swagger 2 没有原生 HTTP Bearer 类型：导出器将它映射成名为 `Authorization` 的 header API Key，并记录说明和日志；客户端需填写完整 `Bearer <token>`。HTTP Basic、Header/Query API Key 与单一 OAuth flow 可直接输出。Cookie API Key、OIDC、其他 HTTP 方案或多个 OAuth flows 无法直接表示，会明确报出文档与方案名称；请用 `TransformDocument` 显式选择兼容方案/单个 flow，或保留 OpenAPI 3。
+Swagger 2 没有原生 HTTP Bearer 类型。`UseSwaggerEx` 在线输出与离线导出都会把它映射成名为 `Authorization` 的 header API Key，并记录说明和日志。客户端需填写完整 `Bearer <token>`。HTTP Basic、Header/Query API Key 与单一 OAuth flow 可直接输出。
+
+**升级注意**　Cookie API Key、OIDC、其他 HTTP 方案或多个 OAuth flows 无法直接表示。在线 Swagger 2 现在也会停止生成并报告文档路径及方案名称。建议使用 OpenAPI 3。若宿主确有等价的兼容方案，在线可通过 `UseSwaggerAction` 的 `PreSerializeFilters` 先选择，离线使用 `TransformDocument`。请同步维护操作和全局引用。此转换不改变宿主的身份验证行为。
 
 导出优先使用 `IAsyncSwaggerProvider`，否则使用同步 Provider；在独立 DI scope 中解析服务，并在修改前克隆文档。Host/BasePath 可显式传入。**Provider 导出不执行 HTTP `PreSerializeFilters`，也不使用浏览器登录态。** 需将交付专用 Server、URL 或脱敏操作放入 `TransformDocument`。该回调只改本次副本。输出文件包含业务文档本身配置的示例，请选用适合交付的数据。
 
 所有文档生成与格式转换成功后才写文件，生成失败不覆盖旧产物。写入成功会覆盖本次同名文件，不删除目录其他内容；需要避免旧分组残留时请使用新的输出目录。取消和 IO 故障可能留下已写文件，整个目录不是事务提交；取消无法中断不支持 CancellationToken 的 Provider 内部生成。
+
+### 从已有 JSON 生成离线文档
+
+已有 OpenAPI 3.0.x、3.1.x 或 Swagger 2.0 JSON 时，直接使用 `Bing.Swashbuckle.SwaggerJsonExport`。它和宿主导出共用 HTML 与 Markdown 渲染器，直接解析 JSON，不加载 Swagger Provider 或旧版 OpenAPI Reader。无需创建应用服务，也不会改写源契约或访问外部引用。
+
+```csharp
+using Bing.Swashbuckle;
+
+var json = File.ReadAllText("contracts/current/orders.json");
+var (html, markdown) = SwaggerJsonExport.Render("订单", json, SwaggerExportPreset.Reading);
+var files = SwaggerJsonExport.Export("contracts/current", "artifacts/offline");
+```
+
+命令行使用 .NET 10 SDK，无需安装 Node 或 NSwag。最后一个参数可省略，默认 `Full`。
+
+```powershell
+dotnet run --project eng/openapi-offline -c Release -- contracts/current/orders.json artifacts/orders Reading
+dotnet run --project eng/openapi-offline -c Release -- contracts/current artifacts/offline Full
+```
+
+- 输入单个文件或目录顶层的全部 `.json` 文件。以 `orders.json` 为例，输出 `orders.html` 和 `orders.md`，返回生成文件的绝对路径。不同预设请使用不同目录。
+- 目录中全部文件先在内存中渲染。空目录、文件名大小写冲突或文档解析失败时，不覆盖上次输出。落盘时只替换同名文件，不清理其他文件，写入中途发生 I/O 错误时不提供回滚。发布目录应只收集本次结果。
+- 检查版本、`info.title`、`info.version` 和可渲染的结构。通常需要 `paths`，3.1 还支持只含 `components.schemas` 的模型目录。仅含 Webhook 的文档、YAML 输入和外部引用展开不在此入口范围内。完整规范检查使用 [Spectral](#本地契约门禁)。
+- `Reading` 展示模型和属性示例、请求与响应媒体及其内联 Schema 示例、联合类型、判别字段与显式映射、生命周期信息。内联对象单独列出属性和必填状态，包括 multipart 上传字段。示例保留原始数值文本。阅读版不会脱敏。需要自定义扩展、原始定义和完整 JSON 时使用 `Full`，HTML 附录对原文做字符转义。
+
+构建时可启用 [MSBuild 离线渲染](msbuild.md#从已有-json-构建离线文档)。原生双版本复现步骤见 [OpenAPI 兼容性矩阵](native-openapi31.md)。
 
 ### 构建后批量导出示例
 
@@ -122,6 +175,37 @@ Api_v10 和 FluentValidation 示例均接受 `--export-preset Reading`，省略�
 HTML 和 Markdown 会标出 `allOf`、`oneOf`、`anyOf` 的类型、分支及可解析分支的直接属性。本地组件引用提供模型链接；Markdown 模型锚点需阅读器保留内联 HTML。缺失、外部或循环引用保留原文，不发起网络请求。必填标记只反映属性所在分支，不推断合并后的约束。每个模型最多展开 128 个分支及 256 个分支属性，类型摘要亦有深度和节点上限；超过时显示截断提示，完整定义仍可在原始 JSON 中查看。此阅读能力不是 JSON Schema 校验器，也不改变导出的 JSON/YAML。
 
 ## 本地契约门禁
+
+### 同一候选的在线与离线检查
+
+先用 Node 22、PowerShell 7 和 .NET 10 构建并导出同一示例。以下命令在仓库根目录执行，使用默认的示例登录配置。
+
+```powershell
+./eng/contract/install-tools.ps1
+./eng/export-documents.ps1 -OutputDirectory artifacts/openapi
+./eng/export-documents.ps1 -OutputDirectory artifacts/swagger2 -Swagger2
+node --test tests/contract/parity.test.cjs tests/contract/http-export.test.cjs
+node eng/contract/node_modules/@stoplight/spectral-cli/dist/index.js lint 'artifacts/contract-online/*/*.json' --ruleset eng/contract/.spectral.yaml --format json --output artifacts/online-lint.json --fail-severity error
+```
+
+[HTTP 测试](../tests/contract/http-export.test.cjs)分别启动 OpenAPI 3 和 Swagger 2 示例，经过登录表单访问 6 个分组版本，原始响应保存在 `artifacts/contract-online`。NoGroup 的两个版本预期为空。示例开关 `--export-swagger2 true` 同时适用于 HTTP 和导出。可用 `CONTRACT_ROOT` 指向包含 openapi、swagger2 两个子目录的其他测试目录。
+
+[对照规则](../eng/contract/parity.cjs)忽略根级 servers、host、basePath、schemes 和操作响应说明，统一组件和请求体模型中 required 列表的顺序。其他字段按 JSON 结构对照，包括路径、方法、弃用标记、参数、文件、响应码和认证定义。其余数组仍按顺序比较。宿主刻意改写契约时应审查差异。此检查不读取历史版本，不产生兼容性结论。
+
+### 历史 MVC 宿主
+
+安装 .NET 5、6、10 运行环境，完成上面的工具安装后执行以下命令。
+
+```powershell
+dotnet build Bing.Extensions.Swashbuckle.sln -c Release -m:1
+$env:MVC_CONTRACT_OUTPUT = 'artifacts/mvc-contracts'
+node --test tests/samples/mvc.test.cjs
+node eng/contract/node_modules/@stoplight/spectral-cli/dist/index.js lint 'artifacts/mvc-contracts/*.json' --ruleset eng/contract/.spectral.yaml --format json --output artifacts/mvc-lint.json --fail-severity error
+```
+
+7 个示例共 45 份文档，27 份有接口，18 份为预留分组。测试对照分组清单及其预期内容状态，新增、删除或改变空分组时需同步检查测试。显式路由名优先，历史示例未命名的操作使用 HTTP 方法与路由生成标识，可能改变旧示例 SDK 的方法名。Swagger 2 的批量上传展示单个文件控件，多文件客户端应重复提交同名 collection 字段。服务端仍接收文件集合。
+
+### 历史版本比较
 
 工具独立于 NuGet 包：固定 [Spectral CLI 6.17.0](https://github.com/stoplightio/spectral/releases/tag/v6.17.0) 和 [oasdiff 1.34.1](https://github.com/oasdiff/oasdiff/releases/tag/v1.34.1)。需要 Node 22、PowerShell 7；安装时联网获取 npm 锁定依赖和官方二进制，并验证发布归档校验和。规范检查在本机执行，不上传文档到 SaaS。输入建议使用自包含导出文档；外部 `$ref` 按工具自己的解析规则处理。
 
@@ -149,3 +233,33 @@ node --test tests/contract/contract.test.cjs
 浏览器脚本：`node tests/browser/offline.cjs artifacts/openapi <证据目录>`，断网状态下打开全部 HTML，验证目录、完整文档展开、桌面和手机布局及零网络资源请求。JSON/YAML 的数字精度直接检查输出；不能以 JavaScript 检查器对大整数的解释代替精度验证。
 
 原认证/Token/缓存算法未修改，未受影响的第一批证据复用。外部 GitHub Actions 执行、.NET 5 运行时检查单独记录，不通过重复本地现代框架测试替代。
+
+## API 生命周期与迁移
+
+启用版本管理后，操作沿用 ApiExplorer 的弃用状态。声明退役策略、配置替代版本和标记弃用相互独立。示例见 [.NET 10 宿主](../samples/Bing.Samples.Api_v10/Program.cs) 与 [Minimal API 版本集](../samples/Bing.Samples.Api_v10/MinimalDemoEndpoints.cs)。
+
+在已有的 AddApiVersioning 配置中添加以下策略。启用 ReportApiVersions 时，迁移标题会进入 HTTP Link 响应头，请使用 ASCII 标题以兼容 Kestrel 默认设置。示例日期和地址只用于演示，实际项目应使用自己的公告。
+
+```csharp
+options.Policies.Sunset(1, 0)
+    .Effective(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero))
+    .Link("https://api.example.test/migrate/v2").Title("Migrate to v2");
+```
+
+在 AddSwaggerEx 中按 ApiExplorer 版本号配置替代版本。键使用版本对象的 ToString() 结果，与文档名和分组前缀无关。
+
+```csharp
+options.EnableApiVersion = true;
+options.ApiVersionSuccessors["1.0"] = "v2";
+```
+
+MVC 可通过版本特性声明弃用，Minimal API 使用 HasDeprecatedApiVersion。上述全局策略作用于匹配的 1.0 操作，示例仅在 Minimal API 版本集中显式弃用 1.0。没有指定策略时不推测日期，也不会自动禁用路由。
+
+| OpenAPI 3 / Swagger 2 操作字段 | 数据来源及含义 |
+| --- | --- |
+| `deprecated` | 版本弃用状态，保留操作已有的弃用标记 |
+| `x-sunset` | Asp.Versioning 退役时间，转换为 UTC，例如 2030-01-01T00:00:00Z |
+| `x-successor-version` | 宿主显式指定的替代版本 |
+| `x-version-links` | 策略链接数组，每项包含 rel、href 和可选 title |
+
+后三项为本库约定的扩展字段。当前 .NET 10 目标支持读取原生 SunsetPolicy，旧目标沿用其版本组件提供的弃用状态并支持替代版本映射。HTML 和 Markdown 的 Full、Reading 两种预设均展示操作生命周期，绝对 HTTP(S) 地址可点击，其他地址以文本显示。在线 JSON 可供 UI 消费，第三方 UI 是否展示扩展字段取决于自身实现。

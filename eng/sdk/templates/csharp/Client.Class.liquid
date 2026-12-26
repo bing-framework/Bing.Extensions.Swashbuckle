@@ -375,7 +375,7 @@
                 var disposeResponse_ = true;
                 try
                 {
-                    var headers_ = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>>();
+                    var headers_ = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IEnumerable<string>>(System.StringComparer.OrdinalIgnoreCase);
                     foreach (var item_ in response_.Headers)
                         headers_[item_.Key] = item_.Value;
                     if (response_.Content != null && response_.Content.Headers != null)

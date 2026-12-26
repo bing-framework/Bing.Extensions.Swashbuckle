@@ -1,3 +1,4 @@
+using System;
 using Bing.Samples.Common;
 using Bing.Swashbuckle;
 using Microsoft.AspNetCore.Builder;
@@ -42,6 +43,20 @@ namespace Bing.Samples.ApiGroup
             services.AddSwaggerEx(o =>
             {
                 StartupConfig.ConfigureServicesByApiGroup(o);
+                o.EnableCached = true;
+                // 公共配置先读取 XML，再用显式注解覆盖同名字段。
+                o.AddSwaggerGenAction += swagger =>
+                {
+                    swagger.EnableAnnotations();
+                    swagger.UseOneOfForPolymorphism();
+                    swagger.UseAllOfForInheritance();
+                    swagger.SelectSubTypesUsing(type => type == typeof(Notice)
+                        ? new[] { typeof(EmailNotice), typeof(SmsNotice) } : Type.EmptyTypes);
+                    swagger.SelectDiscriminatorNameUsing(type => type == typeof(Notice) ? nameof(Notice.Kind) : null);
+                    swagger.SelectDiscriminatorValueUsing(type => type == typeof(EmailNotice) ? "email"
+                        : type == typeof(SmsNotice) ? "sms" : null);
+                    swagger.SchemaFilter<NoticeSchemaFilter>();
+                };
             });
 
             // 启用 JSON.NET

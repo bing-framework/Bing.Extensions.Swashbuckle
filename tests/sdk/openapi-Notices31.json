@@ -1,0 +1,61 @@
+{
+  "openapi": "3.1.1",
+  "info": { "title": "SDK notice inheritance", "version": "1" },
+  "paths": {
+    "/sdk/notices/email": {
+      "post": {
+        "operationId": "EchoEmail",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EmailNotice" } } }
+        },
+        "responses": {
+          "200": { "description": "Email", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EmailNotice" } } } }
+        }
+      }
+    },
+    "/sdk/notices/sms": {
+      "post": {
+        "operationId": "EchoSms",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SmsNotice" } } }
+        },
+        "responses": {
+          "200": { "description": "SMS", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SmsNotice" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EmailNotice": {
+        "type": "object",
+        "allOf": [{ "$ref": "#/components/schemas/Notice" }],
+        "required": ["Subject"],
+        "properties": { "Subject": { "type": "string" } }
+      },
+      "Notice": {
+        "type": "object",
+        "required": ["Id", "Kind"],
+        "properties": {
+          "Id": { "type": "integer", "format": "int32" },
+          "Kind": { "type": "string" }
+        }
+      },
+      "SmsNotice": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Notice" },
+          {
+            "type": "object",
+            "required": ["Number", "Receipt"],
+            "properties": {
+              "Number": { "type": "string" },
+              "Receipt": { "type": ["string", "integer", "null"] }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

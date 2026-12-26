@@ -127,7 +127,7 @@ namespace Bing.Samples.Api.Controllers
         /// </summary>
         /// <returns></returns>
         [HttpPost("testResponseHeader")]
-        [SwaggerResponseHeader(200, "正常", "tt", "成功响应")]
+        [SwaggerResponseHeader(200, "X-Result", "string", "成功响应")]
         public async Task<IActionResult> TestResponseHeader()
         {
             return new JsonResult("成功操作");

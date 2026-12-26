@@ -1,0 +1,202 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Bing.Samples.OpenApi31 | 3.1",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://example.test"
+    }
+  ],
+  "paths": {
+    "/api/orders/{id}": {
+      "get": {
+        "tags": [
+          "Bing.Samples.OpenApi31"
+        ],
+        "operationId": "GetOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOfOrder"
+                }
+              }
+            }
+          }
+        },
+        "deprecated": true,
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-sunset": "2030-01-01T00:00:00Z",
+        "x-successor-version": "v2",
+        "x-version-links": [
+          {
+            "rel": "sunset",
+            "href": "https://example.test/migrate"
+          }
+        ]
+      }
+    },
+    "/api/files": {
+      "post": {
+        "tags": [
+          "Bing.Samples.OpenApi31"
+        ],
+        "operationId": "UploadFile",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
+      "Order": {
+        "required": [
+          "id",
+          "payment"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              42
+            ],
+            "type": "integer",
+            "format": "int32"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "payment": {
+            "$ref": "#/components/schemas/Payment"
+          }
+        }
+      },
+      "PageOfOrder": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Order"
+            }
+          }
+        }
+      },
+      "Payment": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/PaymentCard"
+          },
+          {
+            "$ref": "#/components/schemas/PaymentCash"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "card": "#/components/schemas/PaymentCard",
+            "cash": "#/components/schemas/PaymentCash"
+          }
+        }
+      },
+      "PaymentCard": {
+        "required": [
+          "lastFour"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "card"
+            ],
+            "type": "string"
+          },
+          "lastFour": {
+            "type": "string"
+          }
+        }
+      },
+      "PaymentCash": {
+        "required": [
+          "currency"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "cash"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Bing.Samples.OpenApi31"
+    }
+  ]
+}

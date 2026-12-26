@@ -20,15 +20,6 @@ public enum SwaggerExportFormat
     All = Json | Yaml | Markdown | Html
 }
 
-/// <summary>HTML 和 Markdown 的内容预设，不影响 JSON 和 YAML。</summary>
-public enum SwaggerExportPreset
-{
-    /// <summary>保留原始操作、模型定义和完整文档附录。</summary>
-    Full,
-    /// <summary>保留可读的接口、示例与模型，省略原始定义和附录。</summary>
-    Reading
-}
-
 /// <summary>主动导出配置；不运行 HTTP 中间件或 HTTP PreSerializeFilters。</summary>
 public sealed class SwaggerExportOptions
 {

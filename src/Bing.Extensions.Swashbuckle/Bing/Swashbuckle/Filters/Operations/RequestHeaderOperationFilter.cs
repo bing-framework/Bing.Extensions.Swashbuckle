@@ -37,7 +37,7 @@ public class RequestHeaderOperationFilter : IOperationFilter
                 Schema = new OpenApiSchema()
                 {
                     Type = "string",
-                    Default = new OpenApiString(requestHeader.Default?.ToString())
+                    Default = requestHeader.Default == null ? null : new OpenApiString(requestHeader.Default.ToString())
                 }
             });
 

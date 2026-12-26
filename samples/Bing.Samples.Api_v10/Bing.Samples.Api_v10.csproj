@@ -13,4 +13,5 @@
     <ProjectReference Include="../../src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj" />
     <ProjectReference Include="../Bing.Samples.Contracts/Bing.Samples.Contracts.csproj" />
   </ItemGroup>
+  <Import Project="../../eng/Bing.OpenApi.targets" />
 </Project>

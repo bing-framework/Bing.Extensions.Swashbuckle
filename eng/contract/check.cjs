@@ -29,15 +29,14 @@ function defaultOasdiff() {
 
 function check({ current, baseline, output, oasdiff = defaultOasdiff() }) {
   if (!current || !output) throw new Error('Usage: node eng/contract/check.cjs --current <file|directory> --output <reports> [--baseline <file|directory>] [--oasdiff <executable>]');
-  const currentFiles = documents(current);
-  const baselineFiles = baseline ? documents(baseline) : [];
-  const isDirectory = fs.statSync(path.resolve(current)).isDirectory();
-  if (baseline && fs.statSync(path.resolve(baseline)).isDirectory() !== isDirectory)
-    throw new Error('Current and baseline must both be files or both be directories.');
   const outputDirectory = path.resolve(output);
   // 报告目录和输入目录分开，避免后续目录检查把上次报告当成文档。
-  for (const file of [...currentFiles, ...baselineFiles]) {
-    if (path.dirname(file) === outputDirectory) throw new Error('Report output must be separate from document directories.');
+  for (const input of [current, baseline].filter(Boolean)) {
+    const file = path.resolve(input);
+    const info = fs.statSync(file, { throwIfNoEntry: false });
+    const inputDirectory = info?.isDirectory() ? file : path.dirname(file);
+    if (file === outputDirectory || (info && inputDirectory === outputDirectory))
+      throw new Error('Report output must be separate from document directories.');
   }
   fs.mkdirSync(outputDirectory, { recursive: true });
   const report = {
@@ -47,6 +46,11 @@ function check({ current, baseline, output, oasdiff = defaultOasdiff() }) {
     passed: true
   };
   try {
+  const currentFiles = documents(current);
+  const baselineFiles = baseline ? documents(baseline) : [];
+  const isDirectory = fs.statSync(path.resolve(current)).isDirectory();
+  if (baseline && fs.statSync(path.resolve(baseline)).isDirectory() !== isDirectory)
+    throw new Error('Current and baseline must both be files or both be directories.');
   const spectral = require.resolve('@stoplight/spectral-cli/dist/index.js');
   for (let index = 0; index < currentFiles.length; index++) {
     const file = currentFiles[index];

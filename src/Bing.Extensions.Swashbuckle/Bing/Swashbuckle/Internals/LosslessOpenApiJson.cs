@@ -61,6 +61,20 @@ internal static class LosslessOpenApiJson
             RestoreValues(document, json.RootElement);
             break;
         }
+        // Reader 会把 UTC 零点缩成日期。只还原操作上的退役时间，避免重建其他示例和模型。
+        if (snapshot.IndexOf("\"x-sunset\"", StringComparison.Ordinal) >= 0)
+        {
+            using var json = JsonDocument.Parse(snapshot);
+            if (json.RootElement.TryGetProperty("paths", out var paths))
+                foreach (var path in document.Paths)
+                {
+                    if (!paths.TryGetProperty(path.Key, out var item)) continue;
+                    foreach (var operation in path.Value.Operations)
+                        if (item.TryGetProperty(operation.Key.ToString().ToLowerInvariant(), out var source) &&
+                            source.TryGetProperty("x-sunset", out var date) && date.ValueKind == JsonValueKind.String)
+                            operation.Value.Extensions["x-sunset"] = new OpenApiString(date.GetString());
+                }
+        }
         return document;
     }
 

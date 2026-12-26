@@ -77,3 +77,16 @@ test('tool errors fail the gate instead of reporting compatible', t => {
   assert.equal(report.compatibility, 'NOT_COMPLETED');
   assert.equal(report.passed, false);
 });
+
+test('missing baseline replaces a stale success report without creating the baseline', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swagger-contract-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const baseline = path.join(dir, 'missing', 'base.json');
+  const summary = path.join(dir, 'summary.json');
+  fs.writeFileSync(summary, JSON.stringify({ passed: true, compatibility: 'PASS' }));
+  assert.throws(() => check({ current: fixture, baseline, output: dir }), /ENOENT/);
+  const report = JSON.parse(fs.readFileSync(summary));
+  assert.equal(report.passed, false);
+  assert.equal(report.compatibility, 'NOT_COMPLETED');
+  assert.equal(fs.existsSync(baseline), false);
+});

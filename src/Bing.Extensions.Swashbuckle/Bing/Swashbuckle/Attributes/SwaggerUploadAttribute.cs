@@ -9,7 +9,7 @@ namespace Bing.Swashbuckle.Attributes;
 public class SwaggerUploadAttribute : Attribute
 {
     /// <summary>
-    /// 清空其它参数
+    /// 清空路径参数以外的操作参数，保留表单字段。默认为 false。
     /// </summary>
     public bool ClearOtherParameters { get; set; }
 

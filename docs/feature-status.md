@@ -1,14 +1,107 @@
 # 当前功能状态与 TODO
 
-更新：2026-12-19（Asia/Shanghai）。本索引包含基于 `54f3b64` 工作区的 OPT-01 至 OPT-12、OPT-28、E03-LOCAL、SDK-EXT、D02-EXT、SDK-EXT-31、D02-EXT-31、D02-EXT-FORMAT、D01-EXT-01 至 D01-EXT-09 和 D01-CSP。对照 [功能设计](feature-expansion-proposal.md)、[F07 方案](fluentvalidation-proposal.md) 和 [修复前审查](implementation-review-2026-12-02.md)。
+### 第十阶段 · 发布候选准备
 
-此前已修复 R01–R07，完成 V01、O07–O09。12 月 3 日按以下顺序实施 **O10 → D05 → D03 → D04 → D02 → D06**：异步准备/发布、PDF/Word、可选对象图缓存恢复、独立字符串数值 SDK、显式网关合并、可信租户与权限隔离。见 [阶段验收记录](followup-status-2026-12-03.md) 和 [实施计划](superpowers/plans/2026-12-03-followup-features.md)。O07 CSP 的固定矩阵与 Scalar 样式例外仍见 [原记录](csp-status-2026-12-02.md)。真实契约基线批准、远程 CI 与生产环境接入仍须单独验收。
+- [x] 10.1 清点已跟踪和未跟踪的交付文件，按相对路径、状态和 SHA-256 建立本地清单。新增文件必须一并进入未来候选提交。
+- [x] 10.2 [干净源码复现](clean-checkout.md)于 2026-12-27 在 Windows 仓库外副本通过。修正 PowerShell 切换目录后导出和 SDK 相对路径偏移。空缓存还原、Release 构建、解决方案 2,051 项（含浏览器，零跳过）、打包 9 项、SDK 24 项及 HTTP 46 项、MSBuild 9 项、原生 OpenAPI 12 项均通过。远程 CI 仍待候选提交。
+
+- [x] 10.3 完成 [1.5.4 至候选版本的变更记录](../CHANGELOG.md)、[五包兼容矩阵与发布说明](release-notes-1.6.0-rc.1.md)及[升级、验收和回滚清单](upgrade-guide.md#从-154-升级的检查清单)。10.2 的源码包未包含本轮文档更新。
+- [ ] 10.4 核对候选文件与远程 CI，包含新增的变更记录和发布说明。
+- [ ] 10.5 生成正式候选包及校验清单。
+- [ ] 10.6 复核发布条件，历史契约基线保持未批准。
+
+### 第九阶段 TODO
+
+- [x] 09.1–09.5 [整体功能收尾验收](phase-09-acceptance.md)已完成。2026-12-27 本地复核 F01–F13、公开入口、示例、多框架回归和五包独立消费。修正两处测试问题，补充 [TypeScript 错误处理迁移](upgrade-guide.md#重新生成客户端后的错误处理)。
+- [ ] 当前工作区尚无对应远程 CI。历史契约基线保持未批准，部署验收和业务决策见[剩余事项](phase-09-acceptance.md#剩余事项)。下文各阶段的数字对应各自的验收时间。
+
+### 第八阶段 TODO
+
+- [x] 08.1 [OpenAPI 3.1 SDK 的 allOf 单继承](sdk-generation.md#allof-单继承)。公共字段、两种子类字段写法、多级继承与自引用通过验证。C# net6.0 和 net10.0 编译通过，C# net10.0 与 TypeScript 均通过通知模型 HTTP 回环。
+- [x] 08.2 [按判别字段反序列化 oneOf 响应](sdk-generation.md#oneof-与-allof-多态响应)。C# 和 TypeScript 客户端根据 `Kind` 创建 `EmailNotice` 或 `SmsNotice`，拒绝缺失或未知的标签。已通过 ApiGroup 实际接口与 [3.1 通知样本](../tests/sdk/openapi-Dispatch31.json) 的 HTTP 验证。
+- [x] 08.3 [多态数组、分页和嵌套对象](sdk-generation.md#多态数组分页和嵌套对象)。两种客户端均通过混合列表、递归嵌套属性、空数组、可空字段和无效标签的 HTTP 测试。已补齐 [MSBuild 接入文件清单](msbuild.md#工具和失败行为)，在仓库外生成并编译两种客户端。
+- [x] 08.4 [多态请求序列化](sdk-generation.md#多态请求序列化)。C# 和 TypeScript 子类按映射填写标签，发送前检查冲突。通过单条、数组、嵌套分页和共享请求体测试。生成器 20 项、原生契约与离线交付 5 项、HTTP 5 项、MSBuild 9 项通过。两份 NSwag 配置均可独立重放。
+- [x] 08.5 [统一 SDK 错误响应](sdk-generation.md#http-错误响应)。C# 与 TypeScript 使用 `ApiException` 保留 HTTP 状态、头和正文，支持业务错误、验证错误、多态子类与解析失败原因。TypeScript 业务错误改从 `error.result` 读取。生成器 21 项、原生契约与离线交付 5 项、HTTP 7 项、MSBuild 9 项及示例客户端 46 项通过。错误样本的两份 NSwag 配置均可独立重放。
+- [x] 08.6 [生成失败定位](sdk-generation.md#定位生成失败)已覆盖命令行与 MSBuild。清单记录失败阶段、原因和可定位的文档、操作、Schema。内联响应仅调换 `required` 顺序时通过等价性检查，缺失字段或示例变化仍会报差异。已配置 [原生 OpenAPI 验证产物](native-openapi31.md)独立归档，本地检查通过，远程上传待 CI 验证。
+
+### 第七阶段 TODO
+
+- [x] 第七阶段 [通用 SDK 的 OpenAPI 3.1 支持](sdk-generation.md#openapi-31-支持范围) 已完成 6/6 项。生成器 12 项、MSBuild 8 项、原生契约与离线交付及 SDK HTTP 9 项通过。原有 C# net6.0、net10.0 和 TypeScript 消费端回归通过。历史基线仍未批准，未执行历史兼容性比较。
+
+- [x] 07.1 保留 JSON 正文的标量联合及可空分支，区分整数、字符串和显式 null。
+- [x] 07.2 将布尔 Schema `true` 映射为任意 JSON。值位置的 `false` 在生成前报错，保留 `additionalProperties: false`。
+- [x] 07.3 生成标量常量和单值枚举，检查判别字段与映射是否一致。
+- [x] 07.4 在调用 NSwag 前检查全部选中文档。错误包含文档和位置，失败时保留上次生成的客户端。
+- [x] 07.5 通过 [Kestrel 双语言回归](../tests/sdk/native-http.test.cjs) 验证 JSON 值、Card/Cash 分支和必填文件上传。
+- [x] 07.6 在现有命令行和 [MSBuild](msbuild.md) 入口开放已验证的 3.1 子集。原生 3.0.4 和 3.1.1 等价样本生成相同客户端，值类型样本的两份 NSwag 配置均可单独复现。
+
+### 第六阶段 TODO
+
+- [x] 第六阶段 [已有 JSON 的离线交付](document-delivery.md#从已有-json-生成离线文档) 通过本地验收。五目标编译通过，核心 785 + 788 项、聚合 203 项、MSBuild 7 项、原生双版本与生成客户端 8 项、打印导出 14 项通过。6 份示例通过断网浏览器验证。历史基线保持未批准。
+
+- [x] 06.1 提供 `SwaggerJsonExport.Render`，同一次解析生成 HTML 和 Markdown。
+- [x] 06.2 直接处理 OpenAPI 3.1 JSON，保留原有宿主和旧版 Reader 的兼容边界。
+- [x] 06.3 通过 API 和命令行交付单文件或目录，输入解析失败时保留上次输出。
+- [x] 06.4 接入 [MSBuild](msbuild.md#从已有-json-构建离线文档)，默认关闭，独立选择 Full 或 Reading。
+- [x] 06.5 显示可空类型、布尔 Schema、示例、判别映射和内联表单必填字段。
+- [x] 06.6 保留示例数值精度，完整版附录保留原文和扩展字段。
+- [x] 06.7 用原生 3.0.4 和 3.1.1 宿主输出验证两种预设和两种格式。
+- [x] 06.8 [评估通用 SDK 适配范围](native-openapi31.md#通用-sdk-的-31-适配评估)。原始 NSwag 探测发现多类型联合丢失分支、布尔 Schema 读取失败。第七阶段已按验证范围开放。
+
+### 先前阶段
+
+- [x] 第五阶段 [SDK 必填上传与多态分支](sdk-generation.md#必填上传与多态分支) 已通过本地验证。生成器与 MSBuild 12 项、原生契约与生成客户端 HTTP 6 项通过。原有 net6、net10、TypeScript 消费端通过，修正示例迁移标题导致的 HTTP 500。通用生成器仍不接受 OpenAPI 3.1。
+
+- [x] 第四阶段 [原生 OpenAPI 3.1 验证矩阵](native-openapi31.md) 已完成本地验证。原生 3.0.4 与 3.1.1 均通过 Spectral。3.1 聚合与直接离线渲染通过，核心旧读取器和通用 SDK 仍不接受 3.1。核心和聚合测试共 1748 项通过。
+
+- [x] 第三阶段 [API 生命周期与迁移](document-delivery.md#api-生命周期与迁移) 本地验收通过。五目标编译通过，核心测试 769 + 772 项、契约与导出测试 16 项、MSBuild 集成测试 5 项通过。OpenAPI 3 和 Swagger 2 各 6 份文档通过 Spectral。原生退役策略限当前 .NET 10 目标，历史兼容性仍未比较。
+
+- [x] 第二阶段 [MSBuild 接入](msbuild.md) 本地验收通过。5 项构建集成测试覆盖默认关闭、导出、已有输入、双语言编译和失败传播。示例 6 份文档检查通过，4 份生成客户端，2 份空分组跳过。历史基线未批准，远程 CI 待运行。
+
+更新：2026-12-26（Asia/Shanghai）。本索引包含基于 `54f3b64` 工作区的 OPT-01 至 OPT-12、OPT-28、E03-LOCAL、SDK-EXT、D02-EXT、SDK-EXT-31、D02-EXT-31、D02-EXT-FORMAT、D01-EXT-01 至 D01-EXT-09 和 D01-CSP。对照 [功能设计](feature-expansion-proposal.md)、[F07 方案](fluentvalidation-proposal.md) 和 [修复前审查](implementation-review-2026-12-02.md)。
+
+此前已修复 R01–R07，完成 V01、O07–O09。12 月 3 日按以下顺序实施 **O10 → D05 → D03 → D04 → D02 → D06**：异步准备/发布、PDF/Word、可选对象图缓存恢复、独立字符串数值 SDK、显式网关合并、可信租户与权限隔离。见 [阶段验收记录](followup-status-2026-12-03.md) 和 [实施计划](superpowers/plans/2026-12-03-followup-features.md)。O07 CSP 的固定矩阵与 Scalar 样式例外仍见 [原记录](csp-status-2026-12-02.md)。远程 CI 按提交核对，契约审批和生产接入单列。
 
 勾选表示该项在注明的范围内已有实现和验证记录。各阶段报告中的 HEAD、未提交工作区、测试数字和待办均指报告日期的候选，不代表当前提交已重跑全部检查或已发布。`artifacts/`、`TestResults/` 是本地证据目录，未随 Git 分发。
 
 12 月 3 日的 [兼容、配置发布与 number SDK](continuation-status-2026-12-03.md) 的 Scalar net6、可信宿主动态配置、原 number 协议精确 SDK 及独立复核保持 4/4。[SDK 路径参数与浏览器扩展](sdk-extension-status-2026-12-04.md) 的 787 项证据保留历史身份。随后完成离线组合模型展示和 SDK 带点路径，见 [阶段记录](readable-composition-sdk-dot-status-2026-12-04.md)。
 
 12 月 12 日的 [XML 扩展与完整验证](xml-extensions-status-2026-12-12.md) 接续 [直接可空实参替换](xml-nullable-substitution-status-2026-12-05.md)。此前 [显式接口属性与索引器记录](xml-explicit-indexer-status-2026-12-05.md)、[可空签名记录](xml-nullability-status-2026-12-05.md)、[接口多重绑定及索引器记录](xml-interface-bindings-status-2026-12-05.md)、[选择器记录](xml-selectors-status-2026-12-04.md)、[多重绑定记录](xml-multiple-bindings-status-2026-12-04.md)、[所属类型记录](xml-owner-generics-status-2026-12-04.md)、[补充节记录](xml-additional-sections-status-2026-12-04.md) 和 [原 XML 记录](xml-nested-inheritdoc-status-2026-12-04.md) 保留历史候选身份。
+
+## 2026-12-26 第一阶段可靠性检查
+
+- [x] [在线与离线对照](document-delivery.md#同一候选的在线与离线检查)覆盖 OpenAPI 3、Swagger 2 各 6 份。12 份在线文档通过 Spectral。
+- [x] MVC 历史示例的 45 份在线文档通过 Spectral。首次检查的 104 条诊断已消除，保留原规则。修正了操作命名、请求头默认值、示例响应头类型和 Swagger 2 文件集合描述。
+- [x] verify.yml 的 contracts 和 mvc-samples 作业已接入检查与报告。工作流 YAML 解析通过。本地核心项目 1536/1536、MVC 7/7、契约及导出 35/35。日志在本地 artifacts/phase1-*.log。
+- [ ] 当前工作区尚无对应的远程 CI 结果。正式历史基线保持未批准。
+
+## 2026-12-26 交叉复核
+
+F01–F13 均有实现，既有验收未覆盖全部组合。后续复核修正了 Swagger 2 在线认证声明、上传路径参数、PATCH 文件字段、按版本标记弃用、ApiGroup 操作名。详见[复现、验证和同类库对照](design-cross-check-2026-12-26.md)。本地核心测试 1536/1536、MVC 7/7，正式基线保持未批准。
+
+## 2026-12-26 功能设计收尾验收
+
+本轮范围为 `35da841` 加本地工作区变更。逐项对照[功能设计第 4、5 节](feature-expansion-proposal.md)，下表的勾选只表示相应交付物和检查已完成。正式契约基线保持未批准。
+
+| TODO | 设计项 | 验收结果 |
+| --- | --- | --- |
+| [x] 01 | F06 注解 | [ApiGroup 示例](document-delivery.md#xmlannotations-与多态响应)覆盖 XML 摘要与 remarks、操作、响应及属性注解，重复读取文档并核对导出。 |
+| [x] 02 | F06 多态 | 两种实际响应分别匹配一个分支，未知渠道为 404。验证 allOf 共享字段、Kind 必填非空和显式映射。 |
+| [x] 03 | F01 回退策略 | 测试宿主在无授权元数据时用 RequirementsSelector 显式声明 Bearer。未登录、权限不足和授权通过分别得到 401、403 和 200。 |
+| [x] 04 | F01 OIDC | 两个策略的显式 scopes 去重，未映射策略不产生 scope，手工声明优先。仅检验文档映射。 |
+| [x] 05 | F01 策略叠加 | 仅有编辑角色可通过回退策略，但无法通过同时要求读取的控制器操作。匿名操作可访问。手工 AND/OR 和自定义 401、403 保留。 |
+| [x] 06 | F04 上传和版本 | 两个框架都验证无文件、三字节文件与文本、可选 binary 字段。net10 另验 v1、v2 双向隔离。 |
+| [x] 07 | F13 网关 | [记录 Ocelot 转换与 MMLib 的区别](aggregation-catalog.md#与-f13-设计建议的差异)，复验可转换路由、拒绝整批及目录端点。 |
+| [x] 08 | E01 | 核对下列四条工作流及主工作流 20 个作业，含 mvc-samples。 |
+| [x] 09 | 状态口径 | 分开记录实现、验证范围和发布条件，历史数字仍绑定原候选。 |
+
+**本地验证**　核心定向测试 net6 94/94、net10 95/95，覆盖安全、示例、枚举、Minimal API 和导出。聚合 19/19，MVC 示例 7/7，契约工具 8/8。另用临时宿主执行 Demo JSON 导出，用 Ajv 对照两个 HTTP 响应，并拒绝缺失、null 和未知 Kind。这里只检查组合结构，未验证 int32 格式范围。日志与临时检查位于本地 `artifacts/design-*`。可持续回归见 [MVC](../tests/samples/mvc.test.cjs)、[授权](../tests/Bing.Extensions.Swashbuckle.Tests/SecurityMetadataTests.cs) 和 [混合宿主](../tests/Bing.Extensions.Swashbuckle.Tests/MinimalApiTests.cs)。
+
+**接入边界**　AddSwaggerEx 在 net6/net10 注册 AddEndpointsApiExplorer。[net6 示例](../samples/Bing.Samples.MinimalApi_v6/Program.cs) 显式声明 Accepts/Produces 并读取表单，版本路由和 TypedResults 联合响应见 [net10 示例](../samples/Bing.Samples.Api_v10/MinimalDemoEndpoints.cs)。无授权元数据并不代表所有宿主都启用了回退策略，只有采用该策略时才应配置相应选择器。授权由宿主执行。
+
+**远程验证**　E01 在 `35da841` 为 CLOSED。[构建与回归](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/50493113222)、[FluentValidation](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/50493113075)、[数值 SDK](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/50493113210)、[可选模块](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/50493113093) 均成功。F05、F07、F10–F12 等未改动模块沿用该提交及下文历史证据。本地新增改动没有远程结果。
+
+**发布条件**　以下五项门禁按候选区分。已推送提交完成 E01 一项，本地工作区尚无对应 CI。A01、D04-ADOPT 等待业务决定，E03、D03-PROD 等待目标环境。F09 工具用例通过，真实差异比较仍为 `NOT_RUN_NO_BASELINE`。未批准版本、打标签或发布。
 
 ## 逐功能 TODO
 
@@ -25,7 +118,7 @@
 | [x] | F08 | JSON/YAML/Markdown/静态 HTML 导出；独立 CLI 增加真正 PDF / DOCX，异步准备与释放 | HTML 只读；PDF 固定 Chromium，DOCX 已用原生 Word 验证；见 [打印说明](print-export.md) |
 | [x] | F09 | 固定 lint/差异工具、正反样本、CI 门禁与报告 | 工具完成；真实兼容结论仍为 `NOT_RUN_NO_BASELINE`，见 A01 |
 | [x] | F10 | C#/TypeScript 客户端生成、命名冲突诊断、multipart 模板、编译和实际 HTTP 消费者；等价数值写法预检 | R07 已关闭；保留完整契约，第三方生成类型限制仍按 D04 单独处理 |
-| [x] | F11 | 独立 [Scalar 四目标](scalar.md) 与 [Knife4j net10](knife4j.md)，本地资源、最终前缀、PathBase、登录、调试与退出 | Scalar 已验证四个目标，Nonce/Hash 浏览器证据限 net6 和 net10。Knife4j 4.5.0 已覆盖同应用 OpenAPI 3.0 和三种 CSP 配置 |
+| [x] | F11 | 独立 [Scalar 四目标](scalar.md) 与 [Knife4j net10](knife4j.md)，本地资源、最终前缀、PathBase、登录、调试与退出 | Scalar 四个目标均通过关闭 CSP、Nonce、Hash 的浏览器测试。Knife4j 4.5.0 覆盖三种 CSP 配置及 OpenAPI 3.1 模型、调试和命名请求示例，具体组合见接入说明 |
 | [x] | F12 | 显式宿主 Scheme/Policy、UI Challenge/文档 401/策略 403、共享票据存储参考实现 | 两实例退出/绝对过期已验证；真实 IdP/Redis 环境单独验收，见 [授权说明](enterprise-authorization.md) |
 | [x] | F13 | 独立 net10 聚合包、固定白名单或可信宿主配置发布；可选 OpenAPI3 JSON 命名空间合并与独立租户入口 | 见 [合并](aggregation-merge.md)、[租户](tenant-documents.md)、[配置目录](aggregation-catalog.md)，支持 Consul 健康查询和 Ocelot 固定前缀映射 |
 
@@ -114,7 +207,7 @@ R01/R02 细节见 [FV 修复证据](fluentvalidation-fixes-2026-12-02.md)。R03/
 ## 尚未完成 / 外部 TODO
 
 - [ ] **A01 / BLOCKED_APPROVAL：真实 API 契约基线批准。** 当前示例生成的六份 JSON/YAML 及阅读文件位于 `artifacts/followup-closure/openapi`，lint 六份通过；候选哈希和 `approved:false` 记录于 `baseline-candidate.json`。这只是可评审的示例候选，不能代替业务 API 所有者的基线确认。未创建或覆盖 `contracts/baseline`。
-- [ ] **E01 / BLOCKED_EXTERNAL：当前工作区的远程 CI。** 已接入 FV SDK HTTP/浏览器/数值预检与 Scalar/Knife4j/Aggregation 测试、打包、审计作业；尚未推送和执行 GitHub Actions，不将本地 PASS 当作远程证据。
+- [ ] **E01 / BLOCKED_EXTERNAL（本地增量）** 本次未提交改动尚无远程运行记录。已推送的 `35da841` 见上方四条工作流。
 - [ ] **E03 / BLOCKED_EXTERNAL（部署验收）：真实 SSO 和共享缓存环境。** 需在目标 IdP、反向代理、Cookie 域/路径、共享 Data Protection 密钥与 Redis 集群上验证接入、过期、故障切换和删除一致性。本地真实 Redis 单机与双进程证据不替代此项。
 
 ## 保留的功能边界和后续选择
@@ -151,14 +244,14 @@ Release 全量重建后运行 `node --test tests/samples/mvc.test.cjs`，五个�
 - [x] .NET 6 查询允许省略隐藏的 Password。修改前后 v0.9、v1.0、v2.0、v3.0、v4.0 的 Swagger 路径及模型逐份对比一致。
 - [x] 对 ASP0000、MVC1005、CS8618、CS8625、CS8632 启用严格构建，首次出现 30 个错误，修复后 Release 重建 0 错误、97 条其他警告。Minimal API 定向测试通过 5/5。
 - [x] 扩展 `node --test tests/samples/mvc.test.cjs`，本地 7/7 通过。需先构建 Release，并安装 .NET 5、6、10 的 ASP.NET Core 运行时。独立安装的 .NET 5 可用 `DOTNET5_HOST` 指向其 dotnet 可执行文件。
-- [ ] GitHub Actions 的 `mvc-samples` 作业待远程运行。本地日志见 `artifacts/sample-migration/p1-*.log`。
+- [x] GitHub Actions 的 `mvc-samples` 作业已在 `35da841` 通过。本地日志见 `artifacts/sample-migration/p1-*.log`。
 
 ### P2、P3 测试宿主与示例文档
 
 - [x] 测试宿主迁移至通用宿主，现代框架使用无 ISystemClock 的认证构造函数。保留 .NET 6 旧签名。
 - [x] 补齐 58 条 CS1591 对应的示例说明，验证 .NET 6、10 的 Swagger 文档包含 GET /api/values 中文摘要。
 - [x] Release 重建警告从 97 降到 22。核心 1496 项、Scalar 常规 54 项、Chromium 6 项、MVC HTTP 7 项通过。日志在 `artifacts/sample-migration/`。
-- [ ] 保留旧枚举契约的 10 条 CS0618、默认版本行为的 2 条 AV0016 和旧框架的 10 条 NETSDK1138。未禁用诊断。远程 CI 待验证。
+- [ ] 保留旧枚举契约的 10 条 CS0618、默认版本行为的 2 条 AV0016 和旧框架的 10 条 NETSDK1138。未禁用诊断。远程结果见 E01。
 
 ### 2026-12-19 枚举、默认版本与消费端复验
 
@@ -184,7 +277,7 @@ Release 全量重建后运行 `node --test tests/samples/mvc.test.cjs`，五个�
 ### 2026-12-19 发布脚本复核
 
 - [x] 发布前校验五个安装包及对应符号包，发布阶段不再重新打包。候选清单与本次复核前十个文件的 SHA-256 一致。打包相关测试 6/6，契约工具测试 7/7，上传仅使用模拟命令。
-- [ ] 远程分支与本地候选不同，当前候选的远程 CI 尚未验证。仓库缺少已批准的 `contracts/baseline`，尚未完成真实契约比较。
+- [ ] 12 月 19 日记录中的分支差异已由后续推送解决，CI 见 E01。仓库缺少已批准的 `contracts/baseline`，尚未完成真实契约比较。
 
 - [x] 后续复核发现同版本旧符号包可能掩盖打包缺失。现先在独立目录核对十个文件，再更新候选目录。打包测试 7/7。重新打包后十个归档的哈希已更新，上一条哈希对比仅适用于当时的候选。与先前消费端留存的五个安装包比对，lib 内容一致，核心和聚合包的 README 有变化。
 
@@ -225,7 +318,7 @@ OPT-08 至 OPT-10 工作区：number-wire 最终矩阵 1074 项通过（投影�
 
 OPT-01 至 OPT-07 工作区：核心五目标 Release 重建通过；解决方案 8 份 TRX 共 1858/1858（核心 net6 747、net10 749，聚合 117，Scalar 54，FV 191），无跳过。SDK Python 测试 number-wire 51/51、字符串协议 27/27。两个框架各自生成离线 HTML 并运行 `tests/browser/followup.cjs`，Chromium 目录与搜索回归均通过。证据目录 `artifacts/optimizations-01-07-20261212`。该阶段未重跑完整 SDK HTTP 矩阵、特殊部署矩阵或生产性能评估。
 
-`8d5cdd6`：执行 `python -m unittest discover -s eng/sdk -p test_numeric_boundaries.py`，17/17 通过。针对 FluentValidation 导出的 `openapi-v1.json`，预检报告列出 15 条数值风险（`REVIEW_REQUIRED`），原文档与报告中的 SHA256 一致。该状态提示检查数值表示，不会自动改写契约。工作流 YAML 和 PowerShell 脚本已通过本地语法检查，远程执行仍待 E01。
+`8d5cdd6`：执行 `python -m unittest discover -s eng/sdk -p test_numeric_boundaries.py`，17/17 通过。针对 FluentValidation 导出的 `openapi-v1.json`，预检报告列出 15 条数值风险（`REVIEW_REQUIRED`），原文档与报告中的 SHA256 一致。该状态提示检查数值表示，不会自动改写契约。工作流 YAML 和 PowerShell 脚本已通过本地语法检查，后续远程结果见 E01。
 
 ## 历史候选验证证据
 
@@ -264,5 +357,5 @@ OPT-01 至 OPT-07 工作区：核心五目标 Release 重建通过；解决方�
 - 前一阶段 UI-COMPAT-01、AGG-DISCOVERY-03、SDK-NUMBER-02、REVIEW-02 保持 4/4；CT01、NS01–NS06 不重新打开。
 - 上一阶段 SDK-PATH-03、SDK-BROWSER-04、REVIEW-03 的 3/3 记录保留历史身份。DOC-COMPOSITION-01、SDK-DOT-05 和 XML-NESTED-01、XML-NESTED-02、XML-BUDGET-02、F06-OWNER、F06-OWNER-MULTI、F06-OWNER-MULTI-EXT、F06-SELECTOR-01、F06-NULLABLE-BASE、F06-NULLABLE-SUBSTITUTION、F06-EXPLICIT-INDEXER 及 12 月 12 日的 XML 扩展 6/6 已按上述范围实现和验证；剩余外部门禁和批准不触发自动修复。
 - TEST_STATUS：PASS_SCOPED；本地结果不代替远程 CI 或部署验收。PERFORMANCE_EVIDENCE 沿用已验证范围，不批准生产阈值。
-- EXTERNAL_GATE_STATUS：A01、D04-ADOPT、E01、E03、D03-PROD 共 0/5；RELEASE_STATUS：BLOCKED_EXTERNAL_AND_APPROVAL。
+- EXTERNAL_GATE_STATUS：按 A01、D04-ADOPT、E01、E03、D03-PROD 计，`35da841` 为 1/5，本地增量为 0/5；RELEASE_STATUS：BLOCKED_EXTERNAL_AND_APPROVAL。
 - 剩余兼容选择与产品边界按上述 DEFERRED / ACCEPTED_LIMITATION 分类，不自动扩大修复循环。

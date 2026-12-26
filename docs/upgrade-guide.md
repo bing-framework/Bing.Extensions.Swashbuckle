@@ -2,15 +2,40 @@
 
 ## 1.6.0-rc.1 候选版本
 
-从 1.5.4 升级时，先更新核心包，再按需安装同版本的 FluentValidation、Scalar、Knife4j 或 Aggregation。已有 Swagger UI 可继续使用。接入 .NET 10 时按下文切换版本管理依赖，保留旧目标的项目继续使用对应依赖。升级前应对比已批准的 OpenAPI 契约，尤其是枚举值、授权声明与默认版本路由。
+从 1.5.4 升级时，先更新核心包，再按需安装同版本的 FluentValidation、Scalar、Knife4j 或 Aggregation。已有 Swagger UI 可继续使用。参见[五包兼容矩阵](release-notes-1.6.0-rc.1.md#选择安装内容)和[版本变更记录](../CHANGELOG.md)。
+
+## 从 1.5.4 升级的检查清单
+
+### 升级前
+
+- [ ] 保留旧部署产物、依赖锁定文件、配置和正在使用的生成客户端。导出各分组和版本的现网文档，记录业务方确认的对照版本。
+- [ ] 检查直接引用的 Swashbuckle、OpenAPI 和 Versioning 包。先在原目标框架重新编译自定义过滤器，再决定是否迁移到 net10.0。
+- [ ] 盘点依赖旧 Cookie、GET 退出、共享 Token 或隐式安全方案的集成。确认切换时用户可重新登录和授权。
+
+### 升级后
+
+- [ ] 启动应用，逐组读取文档。核对路径、HTTP 方法、`operationId`、枚举值、上传字段、授权和响应模型。检查 v1 的弃用标记未出现在仍受支持的 v2 操作上。
+- [ ] 分别验证匿名访问、登录、授权不足和退出。使用独立账号时，确认退出后旧 Cookie 访问文档返回 401。宿主模式通过宿主的退出流程验证。
+- [ ] 如果生成客户端，在独立目录重新生成并编译，验证上传、多态响应及非成功响应。MSBuild 接入项目按[接入清单](msbuild.md)同步脚本与模板。
+- [ ] 只有已有批准基线时才进行正式历史比较。未批准时保留 `NOT_RUN_NO_BASELINE`，可先执行 lint 和 HTTP/导出一致性检查。不要把新导出自动批准为基线。
+
+### 需要回滚时
+
+若关键路由、授权行为或客户端解析不符合预期，恢复上一版应用、配置及配套客户端。使用新可选包或新构建目标的项目需同时撤回相关引用和导入。重新验证文档登录与业务授权，不依赖不同版本间复用 Cookie 或 Token。
+
+## 维护者打包
 
 在仓库根目录使用 PowerShell 7 运行 `Publish.bat`，默认将五个包和符号包写入 `artifacts/packages`，并生成 `candidate-<版本>.json` 记录十个文件的 SHA-256。验收后保留整套文件。再次打包会更新同版本清单，需重新确认产物。
 
 正式发布前需确认版本及验收结果。显式传入 `-Publish` 时，脚本直接校验现有文件，任一文件缺失或内容变化都会终止发布。校验通过后，确认版本并输入 API 密钥才会向 nuget.org 依次推送五个包。
 
-本文说明新增 `net10.0`、Swagger 文档登录和文档缓存后的接入与迁移行为。旧目标框架仍保留在包中，但保留目标框架不代表 `netcoreapp3.1` 或 `net5.0` 重新获得 Microsoft 的运行时安全支持。
+## 重新生成客户端后的错误处理
 
-## 第二批可选功能
+使用本仓库的通用 SDK 工具重新生成 TypeScript 客户端后，直接捕获 `SdkError` 等业务对象的代码需要迁移。先用生成模块的 `error instanceof ApiException` 判断异常，再按 `error.status` 分支，检查 `error.result` 的字段或子类后读取业务数据。解析失败时可查看 `error.response` 和 `error.cause`。网络异常和取消仍按原有方式处理。
+
+C# 通过 `ApiException<T>.Result` 读取已经解析的错误模型，原始响应正文和解析异常分别保留在 `Response` 和 `InnerException`。迁移示例见 [HTTP 错误响应](sdk-generation.md#http-错误响应)。
+
+## XML、离线导出与契约检查
 
 - XML 注释聚合、离线导出和契约门禁均为显式启用，不改变已有认证、Token 存储与缓存行为。
 - `IncludeXmlCommentsFromAssemblies` 默认要求相关 XML 存在，并严格诊断 inheritdoc 缺目标与循环；程序集须启用 XML 文档生成并随应用交付。原 `IncludeXmlComments` 仍可使用。
@@ -19,7 +44,7 @@
 
 完整用法与限制见[文档交付指南](document-delivery.md)。
 
-## 第一批功能迁移
+## 授权映射、示例与 Minimal API
 
 - `ShowAuthorizeInfo()` 推导更严格：无参数入口只在唯一方案时自动选择。多个方案配置 `DefaultSecurityScheme`、`AuthenticationSchemeMappings` 或 `RequirementsSelector`；未定义或歧义方案会报出具体接口。Policy 与 OAuth scopes 分离，通过 `MapPolicyScopes` 明确映射。`AllowAnonymous` 覆盖全局 security，已有操作声明和 401/403 保留。
 - `ShowEnumMetadata()` 可独立启用，按序列化契约生成机器可读名称/描述。别名只保留声明顺序第一项；字符串转换器行为沿用宿主。UInt64 大整数以无损数字写入和恢复；不向文档暴露内部标记。
@@ -95,7 +120,11 @@ Swashbuckle 7.3.2 的 netstandard Swagger UI 资产调用旧 `IHostingEnvironmen
 
 ## 文档登录行为
 
-只有当 `SwaggerAuthorizations` 至少有一个账号时，`UseSwaggerEx` 才启用文档登录。它使用命名认证方案 `Bing.Swashbuckle`，不会设置或替换宿主的默认认证方案，也不会为业务 API 自动添加授权。启用后，未登录的 Swagger UI 跳转到登录页，实际 OpenAPI JSON/YAML 文档路由返回 401；业务 API 的认证和授权仍由宿主配置。
+默认使用独立账号模式。`SwaggerAuthorizations` 至少配置一个账号时启用文档登录，使用命名方案 `Bing.Swashbuckle`。未登录的 Swagger UI 跳转到登录页，OpenAPI JSON/YAML 路由返回 401。宿主默认认证方案与业务 API 授权保持独立。
+
+若已有 SSO，可设置 `Authorization.UseHostAuthorization = true` 并指定 `HostAuthenticationScheme`，按需设置 `HostPolicy`。此时 UI 发起宿主 Challenge，文档未认证返回 401，策略不满足返回 403。退出由宿主处理，独立文档退出入口返回 405。详见[宿主授权与共享会话](enterprise-authorization.md)。
+
+以下登录表单、限流和 Cookie 行为仅适用于独立账号模式。
 
 登录页 GET 会建立防伪 Cookie 并输出 `__RequestVerificationToken` 隐藏字段。登录 POST 必须携带这个字段和浏览器收到的防伪 Cookie；缺失或无效时返回 400。错误账号密码返回 401。GET `/logout` 只显示包含防伪字段的确认表单；只有携带有效防伪令牌的 POST 才会登出并删除服务端会话。
 
@@ -200,9 +229,9 @@ F07 以独立可选包 `Bing.Extensions.Swashbuckle.FluentValidation` 交付；�
 
 同时修复 net6 Swagger UI 对多方案 Token 配置数组的序列化兼容性，插件会解析编码后的方案列表并继续兼容原数组格式，存储键和授权状态行为不变。
 
-新增的 F10 SDK 工具以仓库脚本交付，核心包 API、五目标和发布版本不变。`.NET 10` 示例的 Echo/Upload 改用具名响应 DTO，保持 JSON 字段，并新增分页/可空/错误响应端点。客户端生成不恢复 Swagger UI Token，也不携带文档登录 Cookie；凭据由调用应用提供。工具版本、可选表单模板、TypeScript 错误/大整数边界及输出目录再生约定见 [SDK 生成指南](sdk-generation.md)。
+SDK 工具以仓库脚本交付。.NET 10 示例的 Echo/Upload 改用具名响应 DTO，保持 JSON 字段，并新增分页、可空和错误响应端点。客户端凭据由调用应用提供。工具版本、可选表单模板、TypeScript 错误与大整数边界见 [SDK 生成指南](sdk-generation.md)。
 
-依赖仍使用 Swashbuckle.AspNetCore 7.3.2 和 OpenAPI 1.x。NuGet 审计发现 Microsoft.OpenApi.Readers 低于 1.6.30 易受 YAML 别名展开导致的拒绝服务影响；修复版本为 1.6.30，公告评级为 High：[GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)。因此 Readers/OpenAPI 固定到 1.6.30；没有因此升级到 Swashbuckle 10，也没有更改 Bing.Extensions.Swashbuckle 发布版本号。
+核心依赖从 1.5.4 的 Swashbuckle.AspNetCore 6.4.0 升级至 7.3.2，保留 OpenAPI 1.x 对象模型。Microsoft.OpenApi.Readers 使用 1.6.30，相关依赖修复见 [GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)。
 
 构建、net6/net10 测试、Node 授权存储测试、NuGet audit、pack 和 package consumer 命令见 [README 本地验证](../README.md#本地验证)。CI workflow 见 `.github/workflows/verify.yml`；CI 结果以实际 workflow 运行记录为准。
 

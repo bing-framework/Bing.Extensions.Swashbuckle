@@ -13,6 +13,82 @@ namespace Bing.Extensions.Swashbuckle.Tests;
 
 public sealed class ExportTests : IDisposable
 {
+    [Fact]
+    public void Legacy_reader_does_not_silently_accept_native31_as_a_lossless_snapshot()
+    {
+        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native31.fixture.json"));
+        Assert.Throws<Microsoft.OpenApi.Readers.Exceptions.OpenApiUnsupportedSpecVersionException>(
+            () => LosslessOpenApiJson.ReadDocument(json));
+    }
+
+    [Fact]
+    public void Native31_reading_formats_keep_nullable_types_and_migration_metadata()
+    {
+        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "native31.fixture.json"));
+        var html = SwaggerOfflineRenderer.Html("native", json, SwaggerExportPreset.Reading);
+        var markdown = SwaggerOfflineRenderer.Markdown("native", json, SwaggerExportPreset.Reading);
+        Assert.Contains("<td>note</td><td>否</td><td>null / string</td>", html);
+        Assert.Contains("| note | 否 | null / string |", markdown);
+        foreach (var text in new[] { html, markdown })
+        {
+            Assert.Contains("替代版本：v2", text);
+            Assert.Contains("https://example.test/migrate", text);
+            Assert.Contains("PaymentCard", text);
+            Assert.Contains("判别字段：kind", text);
+            Assert.Contains("card → ", text);
+            Assert.Contains("cash → ", text);
+            Assert.Contains("id 示例", text);
+            Assert.Contains("42", text);
+        }
+    }
+
+    [Fact]
+    public void Reading_schema_examples_preserve_numbers_and_escape_markup_without_raw_definitions()
+    {
+        const string json = """
+            {"openapi":"3.1.1","info":{"title":"Example","version":"1"},"paths":{},"components":{"schemas":{
+            "Metric":{"type":"object","examples":[{"value":18446744073709551615}],"properties":{
+              "value":{"type":["number","null"],"examples":[0.12345678901234567890123]},
+              "label":{"type":"string","example":"<img src=x>"},
+              "disabled":false}},
+            "Choice":{"type":["integer","string","null"]}}}}
+            """;
+        var html = SwaggerOfflineRenderer.Html("v1", json, SwaggerExportPreset.Reading);
+        var markdown = SwaggerOfflineRenderer.Markdown("v1", json, SwaggerExportPreset.Reading);
+        foreach (var text in new[] { html, markdown })
+        {
+            Assert.Contains("18446744073709551615", text);
+            Assert.Contains("0.12345678901234567890123", text);
+            Assert.Contains("integer / string / null", text);
+            Assert.Contains("disabled", text);
+            Assert.DoesNotContain("完整文档与模型定义", text);
+        }
+        Assert.Contains("&lt;img src=x&gt;", html);
+        Assert.DoesNotContain("<img", html);
+        Assert.Contains("| disabled | 否 | false |", markdown);
+    }
+
+    [Theory]
+    [InlineData(SwaggerExportPreset.Full)]
+    [InlineData(SwaggerExportPreset.Reading)]
+    public void Migration_links_without_dates_keep_their_titles_and_do_not_imply_deprecation(SwaggerExportPreset preset)
+    {
+        const string json = """
+            {"info":{"title":"API"},"paths":{"/items":{"get":{"x-version-links":[{"href":"/migration","title":"本地指南"},{"href":"https://example.test/docs","title":"在线指南"}],"responses":{}}}}}
+            """;
+        var html = SwaggerOfflineRenderer.Html("v1", json, preset);
+        var markdown = SwaggerOfflineRenderer.Markdown("v1", json, preset);
+        Assert.Contains("href=\"https://example.test/docs\"", html);
+        Assert.Contains("[在线指南](<https://example.test/docs>)", markdown);
+        foreach (var output in new[] { html, markdown })
+        {
+            Assert.Contains("本地指南", output);
+            Assert.Contains("/migration", output);
+            Assert.DoesNotContain("已弃用", output);
+            Assert.DoesNotContain("退役时间", output);
+        }
+    }
+
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "swagger-export-" + Guid.NewGuid().ToString("N"));
 
     private const string CompositionDocument = """

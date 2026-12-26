@@ -11,6 +11,34 @@ namespace Bing.Extensions.Swashbuckle.Tests;
 
 public class SecurityMetadataTests
 {
+    [Fact]
+    public void Oidc_merges_only_mapped_scopes_and_preserves_manual_alternatives()
+    {
+        var options = new SwaggerSecurityOptions();
+        options.MapPolicyScopes("Read", "auth", "read");
+        options.MapPolicyScopes("Edit", "auth", "read", "write");
+        var definitions = Definitions(SecuritySchemeType.OpenIdConnect);
+        definitions.SecuritySchemes["key"] = new OpenApiSecurityScheme { Type = SecuritySchemeType.ApiKey };
+        options.DefaultSecurityScheme = "auth";
+        var filter = new ConfiguredSecurityRequirementsOperationFilter(options, definitions);
+        var context = Context(new AuthorizeAttribute("Read"), new AuthorizeAttribute("Edit"), new AuthorizeAttribute("Unmapped"));
+        var operation = new OpenApiOperation();
+        filter.Apply(operation, context);
+        Assert.Equal(new[] { "read", "write" }, Assert.Single(operation.Security).Values.Single());
+
+        var both = Requirement("auth", "manual");
+        both.Add(Requirement("key").Keys.Single(), Array.Empty<string>());
+        var alternative = Requirement("auth", "other");
+        operation.Security = new List<OpenApiSecurityRequirement> { both, alternative };
+        foreach (var code in new[] { "401", "403" })
+            operation.Responses[code] = new OpenApiResponse { Description = "custom " + code };
+        filter.Apply(operation, context);
+        Assert.Collection(operation.Security, x => Assert.Same(both, x), x => Assert.Same(alternative, x));
+        Assert.Equal(2, both.Count);
+        Assert.Equal("custom 401", operation.Responses["401"].Description);
+        Assert.Equal("custom 403", operation.Responses["403"].Description);
+    }
+
     [Theory]
     [InlineData(SecuritySchemeType.Http)]
     [InlineData(SecuritySchemeType.ApiKey)]

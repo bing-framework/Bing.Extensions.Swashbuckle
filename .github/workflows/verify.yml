@@ -52,7 +52,18 @@ jobs:
         with:
           node-version: '22'
       - run: dotnet build Bing.Extensions.Swashbuckle.sln -c Release -m:1 '-warnaserror:ASP0000;MVC1005;CS8618;CS8625;CS8632;ASPDEPR004;ASPDEPR008;CS1591'
+      - run: npm ci --prefix eng/contract --ignore-scripts
       - run: node --test tests/samples/mvc.test.cjs
+        env:
+          MVC_CONTRACT_OUTPUT: artifacts/mvc-contracts
+      - run: node eng/contract/node_modules/@stoplight/spectral-cli/dist/index.js lint 'artifacts/mvc-contracts/*.json' --ruleset eng/contract/.spectral.yaml --format json --output artifacts/mvc-lint.json --fail-severity error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mvc-contracts
+          path: |
+            artifacts/mvc-contracts
+            artifacts/mvc-lint.json
   javascript:
     runs-on: ubuntu-latest
     steps:
@@ -152,11 +163,21 @@ jobs:
           node-version: '22'
       - shell: pwsh
         run: ./eng/verify-sdk.ps1
+      - run: npm ci --ignore-scripts --no-fund
+        working-directory: eng/contract
+      - run: node --test tests/msbuild/build.test.cjs
+      - shell: pwsh
+        run: ./eng/verify-native-openapi.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: client-sdk-results
           path: artifacts/sdk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-openapi-results
+          path: artifacts/native-openapi
   contracts:
     runs-on: windows-latest
     steps:
@@ -169,7 +190,7 @@ jobs:
           node-version: '22'
       - shell: pwsh
         run: ./eng/contract/install-tools.ps1
-      - run: node --test tests/contract/contract.test.cjs
+      - run: node --test tests/contract/contract.test.cjs tests/contract/parity.test.cjs
       - run: npm audit --audit-level=high
         working-directory: eng/contract
       - shell: pwsh
@@ -177,6 +198,8 @@ jobs:
       - run: node --test tests/contract/export.test.cjs
       - shell: pwsh
         run: ./eng/export-documents.ps1 -OutputDirectory artifacts/swagger2 -Swagger2
+      - run: node --test tests/contract/http-export.test.cjs
+      - run: node eng/contract/node_modules/@stoplight/spectral-cli/dist/index.js lint 'artifacts/contract-online/*/*.json' --ruleset eng/contract/.spectral.yaml --format json --output artifacts/online-lint.json --fail-severity error
       - run: node eng/contract/check.cjs --current artifacts/swagger2 --output artifacts/contracts-swagger2
       - shell: pwsh
         run: |
@@ -197,6 +220,8 @@ jobs:
             artifacts/contracts
             artifacts/swagger2
             artifacts/contracts-swagger2
+            artifacts/contract-online
+            artifacts/online-lint.json
   package-and-audit:
     runs-on: windows-latest
     steps:

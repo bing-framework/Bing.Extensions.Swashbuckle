@@ -1,0 +1,41 @@
+namespace {{ Namespace }}
+{
+    using System.Text.Json;
+    using System.Text.Json.Serialization;
+
+    [JsonConverter(typeof(__TYPE__Converter))]
+    public partial class __TYPE__ : IJsonOnSerializing
+    {
+        private string? MappedDiscriminator()
+        {
+            var type = GetType();
+__TAGS__
+            return null;
+        }
+
+        public sealed class __TYPE__Converter : JsonConverter<__TYPE__>
+        {
+            public override __TYPE__ Read(ref Utf8JsonReader reader, System.Type type, JsonSerializerOptions options)
+            {
+                using var document = JsonDocument.ParseValue(ref reader);
+                var body = document.RootElement;
+                if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty(__KEY__, out var tag) ||
+                    tag.ValueKind != JsonValueKind.String)
+                    throw new JsonException("Missing or invalid __TYPE__ discriminator " + __KEY__);
+
+                return tag.GetString() switch
+                {
+__CASES__
+                    _ => throw new JsonException("Unknown __TYPE__ discriminator " + __KEY__)
+                };
+            }
+
+            public override void Write(Utf8JsonWriter writer, __TYPE__ value, JsonSerializerOptions options)
+            {
+                if (value.GetType() == typeof(__TYPE__))
+                    throw new JsonException("Expected a concrete __TYPE__ subtype.");
+                JsonSerializer.Serialize(writer, value, value.GetType(), options);
+            }
+        }
+    }
+}

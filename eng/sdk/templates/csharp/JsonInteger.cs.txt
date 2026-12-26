@@ -1,0 +1,14 @@
+        // JSON 已通过语法解析。比较小数位、末尾零和指数，避免 decimal 舍入或溢出改变类型。
+        private static bool IsInteger(JsonElement value)
+        {
+            if (value.ValueKind != JsonValueKind.Number) return false;
+            var parts = value.GetRawText().TrimStart('-').Split(new[] { 'e', 'E' });
+            var point = parts[0].IndexOf('.');
+            var digits = parts[0].Replace(".", "");
+            var zeros = digits.Length - digits.TrimEnd('0').Length;
+            if (zeros == digits.Length) return true;
+            var scale = point < 0 ? 0 : digits.Length - point;
+            var exponent = parts.Length == 1 ? 0 :
+                System.Numerics.BigInteger.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+            return exponent >= scale - zeros;
+        }

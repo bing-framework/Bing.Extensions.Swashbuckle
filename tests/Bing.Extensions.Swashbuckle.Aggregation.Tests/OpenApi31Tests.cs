@@ -8,6 +8,22 @@ namespace Bing.Extensions.Swashbuckle.Aggregation.Tests;
 
 public class OpenApi31Tests
 {
+    [Fact]
+    public async Task Native31_merge_preserves_polymorphism_security_and_lifecycle()
+    {
+        var source = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "native31.fixture.json"));
+        var result = JsonNode.Parse((await Merge(source, Billing)).GetContent())!;
+        var schemas = result["components"]!["schemas"]!;
+        Assert.Equal("#/components/schemas/orders.PaymentCard",
+            schemas["orders.Payment"]!["discriminator"]!["mapping"]!["card"]!.GetValue<string>());
+        var properties = schemas["orders.Order"]!["properties"]!;
+        Assert.Equal("[\"null\",\"string\"]", properties["note"]!["type"]!.ToJsonString());
+        Assert.Equal(42, properties["id"]!["examples"]![0]!.GetValue<int>());
+        var get = result["paths"]!["/orders/orders/{id}"]!["get"]!;
+        Assert.Empty(get["security"]![0]!["orders.Bearer"]!.AsArray());
+        Assert.Equal("2030-01-01T00:00:00Z", get["x-sunset"]!.GetValue<string>());
+    }
+
     internal const string Document = """
         {"openapi":"3.1.0","info":{"title":"orders-new","version":"1"},"security":[{"Bearer":[]}],
          "paths":{"/api/items":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{

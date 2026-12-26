@@ -49,6 +49,9 @@ public class SwaggerExOptions
     /// </summary>
     public bool EnableApiVersion { get; set; }
 
+    /// <summary>按 ApiExplorer 版本号指定替代版本，例如将 1.0 映射到 v2。仅启用版本管理时生效。</summary>
+    public Dictionary<string, string> ApiVersionSuccessors { get; } = new Dictionary<string, string>();
+
     /// <summary>
     /// Api分组类型
     /// </summary>

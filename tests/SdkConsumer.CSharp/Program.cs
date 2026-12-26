@@ -16,6 +16,14 @@ var anonymous = new Demo.ApiClient(anonymousHttp);
 var minimal = new Minimal.ApiClient(authorizedHttp);
 try
 {
+    await Run("sunset-response-headers", async () =>
+    {
+        using var response = await authorizedHttp.GetAsync("/api/v1/minimal/items/1");
+        response.EnsureSuccessStatusCode();
+        Check(response.Headers.Contains("Sunset"), "Missing v1 Sunset header");
+        Check(response.Headers.GetValues("Link").Any(link => link.Contains("https://api.example.test/migrate/v2")),
+            "Missing v1 migration link");
+    });
     await Run("enum-and-request-roundtrip", async () =>
     {
         Check((int)Demo.DemoState.Disabled == -1 && (int)Demo.DemoState.Ready == 1, "Enum values changed");
@@ -35,12 +43,21 @@ try
         catch (Demo.ApiException<Demo.SdkError> error)
         {
             Check(error.StatusCode == 404 && error.Result.Code == "item_not_found" && error.Result.Trace is null, "Typed error changed");
+            using var body = JsonDocument.Parse(error.Response!);
+            Check(body.RootElement.GetProperty("code").GetString() == error.Result.Code, "Raw error body changed");
+            Check(error.Headers["Content-Type"].Single().Contains("json"), "Missing error content type");
         }
     });
     await Run("validation-error-400", async () =>
     {
         try { await demo.SdkListItemsAsync(0, 3); throw new Exception("Expected 400"); }
-        catch (Demo.ApiException<Demo.ValidationProblemDetails> error) { Check(error.StatusCode == 400, "Wrong validation status"); }
+        catch (Demo.ApiException<Demo.ValidationProblemDetails> error)
+        {
+            Check(error.StatusCode == 400 && error.Result.Errors?["page"].Count > 0, "Missing validation errors");
+            using var body = JsonDocument.Parse(error.Response!);
+            Check(body.RootElement.GetProperty("errors").GetProperty("page")[0].GetString() == error.Result.Errors!["page"].First(),
+                "Validation response text changed");
+        }
     });
     await Run("unauthorized-401", () => ExpectStatus(() => anonymous.SdkListItemsAsync(), 401));
     await Run("bearer-query-key-header", async () =>

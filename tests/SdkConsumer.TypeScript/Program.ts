@@ -54,19 +54,6 @@ function isSdkError(value: unknown): value is SdkError {
     && "message" in value && typeof value.message === "string";
 }
 
-async function expectStructuredSdkError(action: () => Promise<unknown>): Promise<SdkError> {
-  let caught: unknown;
-  try {
-    await action();
-  } catch (error) {
-    caught = error;
-  }
-
-  assert.ok(isSdkError(caught), "The generated SDK should throw the declared SdkError response body");
-  assert.ok(!(caught instanceof Error), "NSwag throws a parsed response body when one is declared");
-  return caught;
-}
-
 async function writeReport(path: string | undefined, report: unknown): Promise<void> {
   if (!path) return;
   await mkdir(dirname(path), { recursive: true });
@@ -125,9 +112,19 @@ async function main(): Promise<void> {
     });
 
     await run("sdk-get-item-structured-404", async () => {
-      const error = await expectStructuredSdkError(() => demoV1.sdkGetItem(-2147483648));
-      assert.ok(error.code.length > 0);
-      assert.ok(error.message.length > 0);
+      const error = await expectHttpError(() => demoV1.sdkGetItem(-2147483648), 404);
+      assert.ok(error instanceof DemoV1Exception);
+      assert.ok(isSdkError(error.result));
+      assert.equal(error.result.code, "item_not_found");
+      assert.deepEqual(JSON.parse(error.response), error.result);
+      assert.match(error.headers["content-type"], /json/);
+    });
+
+    await run("sdk-list-validation-400", async () => {
+      const error = await expectHttpError(() => demoV1.sdkListItems(0, 3), 400);
+      assert.ok(error instanceof DemoV1Exception);
+      assert.ok(error.result.errors.page.length > 0);
+      assert.deepEqual(JSON.parse(error.response), error.result);
     });
 
     await run("sdk-list-unauthorized-401", async () => {

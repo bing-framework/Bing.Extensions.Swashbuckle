@@ -1,0 +1,32 @@
+<Project>
+  <Target Name="BingOpenApi" AfterTargets="Build"
+          Condition="'$(BingOpenApiOnBuild)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">
+    <PropertyGroup>
+      <BingOpenApiOutputDirectory Condition="'$(BingOpenApiOutputDirectory)' == ''">$(IntermediateOutputPath)bing-openapi</BingOpenApiOutputDirectory>
+      <BingOpenApiOfflinePreset Condition="'$(BingOpenApiOfflinePreset)' == ''">Full</BingOpenApiOfflinePreset>
+      <_BingRoot>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BingOpenApiOutputDirectory)'))</_BingRoot>
+      <_BingInput>$(_BingRoot)/openapi</_BingInput>
+      <_BingInput Condition="'$(BingOpenApiInputDirectory)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BingOpenApiInputDirectory)'))</_BingInput>
+      <_BingBaseline Condition="'$(BingOpenApiBaseline)' != ''">--baseline &quot;$(BingOpenApiBaseline)&quot;</_BingBaseline>
+    </PropertyGroup>
+
+    <!-- 仅清理本目标导出目录中的约定文件，外部输入保持只读。 -->
+    <ItemGroup Condition="'$(BingOpenApiInputDirectory)' == ''">
+      <_BingOldDocuments Include="$(_BingInput)/openapi-*.json;$(_BingInput)/openapi-*.yaml;$(_BingInput)/openapi-*.md;$(_BingInput)/openapi-*.html" />
+    </ItemGroup>
+    <Delete Files="@(_BingOldDocuments)" />
+    <Exec Condition="'$(BingOpenApiInputDirectory)' == ''"
+          Command="dotnet &quot;$(TargetPath)&quot; --export-openapi &quot;$(_BingInput)&quot;" />
+    <ItemGroup Condition="'$(BingOpenApiInputDirectory)' == ''">
+      <_BingExported Include="$(_BingInput)/openapi-*.json" />
+    </ItemGroup>
+    <Error Condition="'$(BingOpenApiInputDirectory)' == '' and '@(_BingExported)' == ''"
+           Text="No openapi-*.json exported to $(_BingInput). Check the host's --export-openapi handler." />
+    <Exec Condition="'$(BingOpenApiCheck)' == 'true' or '$(BingOpenApiBaseline)' != ''"
+          Command="node &quot;$(MSBuildThisFileDirectory)contract/check.cjs&quot; --current &quot;$(_BingInput)&quot; --output &quot;$(_BingRoot)/reports&quot; $(_BingBaseline)" />
+    <Exec Condition="'$(BingOpenApiRenderOffline)' == 'true'"
+          Command="dotnet run --project &quot;$(MSBuildThisFileDirectory)openapi-offline/OpenApiOffline.csproj&quot; -c Release --no-launch-profile -- &quot;$(_BingInput)&quot; &quot;$(_BingRoot)/offline&quot; &quot;$(BingOpenApiOfflinePreset)&quot;" />
+    <Exec Condition="'$(BingOpenApiGenerateClients)' == 'true'"
+          Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)generate-clients.ps1&quot; -InputDirectory &quot;$(_BingInput)&quot; -OutputDirectory &quot;$(_BingRoot)/sdk&quot;" />
+  </Target>
+</Project>

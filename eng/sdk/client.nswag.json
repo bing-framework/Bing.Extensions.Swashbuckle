@@ -27,6 +27,7 @@
       "className": "ApiClient",
       "operationGenerationMode": "SingleClientFromOperationId",
       "template": "Fetch",
+      "wrapDtoExceptions": true,
       "typeScriptVersion": 5.9,
       "typeStyle": "Interface",
       "nullValue": "Null",

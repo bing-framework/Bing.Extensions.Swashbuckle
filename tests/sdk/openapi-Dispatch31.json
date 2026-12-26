@@ -1,0 +1,148 @@
+{
+  "openapi": "3.1.1",
+  "info": { "title": "Polymorphic notifications", "version": "1" },
+  "paths": {
+    "/api/notices": {
+      "post": {
+        "operationId": "EchoNotice",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Notice" } } }
+        },
+        "responses": {
+          "200": { "description": "Notification", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Notice" } } } }
+        }
+      }
+    },
+    "/api/notices/batch": {
+      "post": {
+        "operationId": "EchoNotices",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" } } } }
+        },
+        "responses": {
+          "200": { "description": "Notifications", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" } } } } }
+        }
+      }
+    },
+    "/api/notices/page": {
+      "post": {
+        "operationId": "EchoNoticePage",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoticePage" } } }
+        },
+        "responses": {
+          "200": { "description": "Page", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoticePage" } } } }
+        }
+      }
+    },
+    "/api/notices/{kind}": {
+      "get": {
+        "operationId": "GetNotice",
+        "parameters": [{ "name": "kind", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Notification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/SmsNotice" },
+                    { "$ref": "#/components/schemas/EmailNotice" }
+                  ]
+                }
+              }
+            }
+          },
+          "404": { "description": "Unknown channel" }
+        }
+      }
+    },
+    "/api/notices/batch/{kind}": {
+      "get": {
+        "operationId": "GetNotices",
+        "parameters": [{ "name": "kind", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Notification list",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" } } } }
+          }
+        }
+      }
+    },
+    "/api/notices/page/{kind}": {
+      "get": {
+        "operationId": "GetNoticePage",
+        "parameters": [{ "name": "kind", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Notification page",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoticePage" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "NoticePage": {
+        "type": "object",
+        "required": ["Items", "TotalCount", "Summary"],
+        "properties": {
+          "Items": { "type": "array", "items": { "$ref": "#/components/schemas/Notice" } },
+          "TotalCount": { "type": "integer", "format": "int32" },
+          "Summary": { "$ref": "#/components/schemas/NoticeSummary" }
+        }
+      },
+      "NoticeSummary": {
+        "type": "object",
+        "required": ["Kind", "Latest"],
+        "properties": {
+          "Kind": { "type": "string" },
+          "Latest": { "$ref": "#/components/schemas/Notice" },
+          "History": { "type": ["array", "null"], "items": { "$ref": "#/components/schemas/Notice" } },
+          "Previous": { "$ref": "#/components/schemas/NoticeSummary" }
+        }
+      },
+      "EmailNotice": {
+        "type": "object",
+        "allOf": [{ "$ref": "#/components/schemas/Notice" }],
+        "required": ["Subject"],
+        "properties": {
+          "Kind": { "type": "string", "enum": ["email"] },
+          "Subject": { "type": "string" }
+        }
+      },
+      "Notice": {
+        "type": "object",
+        "discriminator": {
+          "propertyName": "Kind",
+          "mapping": {
+            "email": "#/components/schemas/EmailNotice",
+            "sms": "#/components/schemas/SmsNotice"
+          }
+        },
+        "required": ["Kind", "Id"],
+        "properties": {
+          "Id": { "type": "integer", "format": "int32" },
+          "Kind": { "type": "string" }
+        }
+      },
+      "SmsNotice": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Notice" },
+          {
+            "type": "object",
+            "required": ["Number", "Kind"],
+            "properties": {
+              "Kind": { "const": "sms" },
+              "Number": { "type": "string" }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

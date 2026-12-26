@@ -21,7 +21,8 @@ public class FileParameterOperationFilter : IOperationFilter
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
         if (!context.ApiDescription.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
-            !context.ApiDescription.HttpMethod.Equals("PUT", StringComparison.OrdinalIgnoreCase))
+            !context.ApiDescription.HttpMethod.Equals("PUT", StringComparison.OrdinalIgnoreCase) &&
+            !context.ApiDescription.HttpMethod.Equals("PATCH", StringComparison.OrdinalIgnoreCase))
             return;
         UploadByAttribute(operation, context);
     }
@@ -38,7 +39,7 @@ public class FileParameterOperationFilter : IOperationFilter
             return;
         var requestBody = operation.RequestBody ?? new OpenApiRequestBody();
         if (swaggerUpload.ClearOtherParameters)
-            operation.Parameters.Clear();
+            operation.Parameters = operation.Parameters.Where(parameter => parameter.In == ParameterLocation.Path).ToList();
         requestBody.Content ??= new Dictionary<string, OpenApiMediaType>();
         if (!requestBody.Content.TryGetValue("multipart/form-data", out var uploadFileMediaType))
             requestBody.Content["multipart/form-data"] = uploadFileMediaType = new OpenApiMediaType();

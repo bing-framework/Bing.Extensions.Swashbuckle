@@ -1,0 +1,35 @@
+public bool ReadResponseAsString { get; set; }
+
+protected virtual async System.Threading.Tasks.Task<ObjectResponseResult<T>> ReadObjectResponseAsync<T>(System.Net.Http.HttpResponseMessage response, System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IEnumerable<string>> headers, System.Threading.CancellationToken cancellationToken)
+{
+    if (response == null || response.Content == null)
+        return new ObjectResponseResult<T>(default!, string.Empty);
+
+    var text = string.Empty;
+    try
+    {
+        // 仅错误响应需要始终保留原文，正常响应沿用调用方的读取选项。
+        if (ReadResponseAsString || !response.IsSuccessStatusCode)
+        {
+            text = await ReadAsStringAsync(response.Content, cancellationToken).ConfigureAwait(false);
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (!response.IsSuccessStatusCode && (string.IsNullOrWhiteSpace(text) ||
+                (mediaType != null && !mediaType.EndsWith("/json", System.StringComparison.OrdinalIgnoreCase) &&
+                 !mediaType.EndsWith("+json", System.StringComparison.OrdinalIgnoreCase))))
+                throw new {{ ExceptionClass }}("Expected a JSON error response.", (int)response.StatusCode, text, headers, null);
+
+            var body = System.Text.Json.JsonSerializer.Deserialize<T>(text, JsonSerializerSettings);
+            return new ObjectResponseResult<T>(body!, text);
+        }
+
+        using (var stream = await ReadAsStreamAsync(response.Content, cancellationToken).ConfigureAwait(false))
+        {
+            var body = await System.Text.Json.JsonSerializer.DeserializeAsync<T>(stream, JsonSerializerSettings, cancellationToken).ConfigureAwait(false);
+            return new ObjectResponseResult<T>(body!, string.Empty);
+        }
+    }
+    catch (System.Text.Json.JsonException exception)
+    {
+        throw new {{ ExceptionClass }}("Could not deserialize the response body as " + typeof(T).FullName + ".", (int)response.StatusCode, text, headers, exception);
+    }
+}

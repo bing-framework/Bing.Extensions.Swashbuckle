@@ -1,5 +1,11 @@
 # Bing.Extensions.Swashbuckle
 
+[1.6.0-rc.1 候选发布说明](docs/release-notes-1.6.0-rc.1.md) · [版本变更记录](CHANGELOG.md) · [从 1.5.4 升级](docs/upgrade-guide.md#从-154-升级的检查清单)
+
+[OpenAPI 3.1 兼容性矩阵](docs/native-openapi31.md) · 查看独立 .NET 10 示例、聚合、离线渲染及 SDK 的支持边界。
+
+[MSBuild 接入指南](docs/msbuild.md) · 在构建时按需导出 OpenAPI、检查契约并生成 C# 和 TypeScript 客户端。
+
 [![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](https://mit-license.org/)
 [![NuGet](https://buildstats.info/nuget/Bing.Extensions.Swashbuckle?includePreReleases=true)](https://www.nuget.org/packages/Bing.Extensions.Swashbuckle)
 
@@ -73,6 +79,8 @@ builder.Services.AddApiVersioning(options =>
 
 builder.Services.AddSwaggerEx(options => options.EnableApiVersion = true);
 ```
+
+开启版本支持后，生成器按当前版本的 ApiExplorer 元数据设置操作的 `deprecated`。例如同一个方法同时服务已弃用的 0.9 和正常的 1.0 时，仅 0.9 文档新增弃用标记。已有的弃用标记仍然保留。
 
 对于 `netstandard2.0`、`netcoreapp3.1`、`net5.0` 和 `net6.0`，保留 `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` API，依次使用上表中的包版本；典型 `Startup` 注册方式为 `AddApiVersioning(...)` 和 `AddVersionedApiExplorer(...)`。不要混用旧包的命名空间与 .NET 10 的 `Asp.Versioning` API。
 
@@ -259,13 +267,19 @@ cache.Clear();          // 移除当前应用的全部快照
 ## 其他功能
 
 - `ShowEnumDescription()`：显示枚举值及 `[Description]` 描述。
-- `ShowFileParameter()`：依 `[SwaggerUpload]` 生成 multipart 文件字段，支持选填并保留其他表单字段。
+- `ShowFileParameter()` 根据 `[SwaggerUpload]` 为 POST、PUT、PATCH 生成 multipart 文件字段，支持选填并保留其他表单字段。`ClearOtherParameters = true` 会保留路径占位符对应的参数。
 - `AddCommonParameter(...)`、`EnableRequestHeader()`、`EnableResponseHeader()`：添加通用参数和请求/响应头。
 - `ShowUrlMode(...)`：调整路径大小写；不同 HTTP 方法合并时，将各自路径级参数和服务器保留到对应操作。相同方法、路径说明或扩展字段冲突会明确报错；含路径 `$ref` 的合并也明确拒绝，避免丢失定义。
 - `EnableDefaultValue()`、`OrderByController()`、`ShowActionCount()`：默认值及 UI 排序/计数。
 - `GlobalResponseWrapperAction`：统一处理控制器响应类型，可识别常见异步和 `ActionResult<T>` 包装。
 
 ## XML 注释与离线文档交付
+
+已有 OpenAPI 3.0、3.1 或 Swagger 2.0 JSON 时，可直接调用 `SwaggerJsonExport.Render` 或 `SwaggerJsonExport.Export` 生成 HTML 和 Markdown，无需启动 API。也可用 .NET 10 SDK 执行下列命令，输入可以是单文件或目录。详见[从已有 JSON 生成离线文档](docs/document-delivery.md#从已有-json-生成离线文档)。
+
+```powershell
+dotnet run --project eng/openapi-offline -c Release -- tests/contract/native31.fixture.json artifacts/reading Reading
+```
 
 新增 `IncludeXmlCommentsFromAssemblies`：显式聚合应用和 DTO 程序集 XML，支持成员级 `inheritdoc` 的 cref、基类、接口及闭合泛型映射。本地注释优先；循环、缺目标及不支持的选择语法提供定位错误。可独立用于 `AddSwaggerGen`。
 
@@ -284,6 +298,8 @@ node eng/contract/check.cjs --baseline contracts/baseline --current artifacts/op
 完整 API、继承优先级、离线宿主、CI 配置与限制见[文档交付指南](docs/document-delivery.md)，本批进度见[第二批状态](docs/batch-b-status.md)。
 
 ## C# / TypeScript 客户端生成
+
+通用生成器支持 OpenAPI 3.0、Swagger 2.0 和[已验证的 OpenAPI 3.1 子集](docs/sdk-generation.md#openapi-31-支持范围)。3.1 的标量联合、布尔 Schema 和常量会先做兼容性检查。遇到无法表达的结构时，查看输出目录的 `manifest.json` 定位字段。
 
 从已导出的 OpenAPI 批量生成独立的 HTTP 客户端、DTO 和枚举，使用固定 NSwag 14.7.1；不增加核心 NuGet 依赖：
 
