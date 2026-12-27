@@ -1,6 +1,8 @@
 # Knife4j 文档入口
 
-独立包 `Bing.Extensions.Swashbuckle.Knife4j` 面向 net10.0。支持 Knife4j OpenAPI 3 UI 4.5.0 在同一应用中展示单份或多份 OpenAPI 3.0 JSON。Swagger UI 保留原入口。
+独立包 `Bing.Extensions.Swashbuckle.Knife4j` 面向 net10.0。支持 Knife4j OpenAPI 3 UI 4.5.0 在同一应用中展示单份或多份 OpenAPI 文档。Swagger UI 保留原入口。
+
+也可安装[可选静态资源包](ui-assets.md)，省去手动部署文件和传入路径的步骤。下文保留自行准备资源的接入方式。
 
 ## 接入
 
@@ -25,6 +27,62 @@ app.UseSwaggerExWithKnife4j(
 | 同一应用下的调试请求 | `GET /tenant/api/orders` |
 
 目录入口与 `doc.html` 均转到 `index.html`。Knife4j 4.5.0 会把 `doc.html` 的父目录拼入调试地址，因此这里通过相对配置入口 `v3/api-docs/swagger-config` 的 `contextPath` 指定应用基路径。请勿在 OpenAPI 的操作路径中重复写入同一前缀。
+
+## 三套 UI 共用管线
+
+在 .NET 10 项目中引用同版本的核心、Knife4j 和 Scalar 包，准备上文的 JAR 和 [Scalar 本地脚本](scalar.md)。继续用 AddSwaggerEx 配置文档和授权。在 PathBase 和宿主认证之后只调用一次 UseSwaggerEx。
+
+```csharp
+using Bing.Swashbuckle;
+using Bing.Swashbuckle.Knife4j;
+using Bing.Swashbuckle.Scalar;
+
+var ui = Path.Combine(app.Environment.ContentRootPath, "ui");
+app.UseSwaggerEx(options =>
+{
+    options.UseKnife4j(Path.Combine(ui, "knife4j-openapi3-ui-4.5.0.jar"));
+    options.UseScalar(Path.Combine(ui, "standalone.js"));
+});
+```
+
+Swagger UI 自动保留。删掉任一注册行即可只显示已启用的界面。原有 UseSwaggerExWith... 入口可继续单独使用，请勿和上面的调用重复挂载。
+
+| 界面 | 默认入口 |
+| --- | --- |
+| Swagger UI | `/swagger/index.html` |
+| Knife4j | `/swagger/resources/knife4j/` |
+| Scalar | `/swagger/resources/scalar/` |
+
+点击界面链接时，当前文档名通过 group 查询参数传递。请给本地分组设置唯一的显示名称。目的页面仅在自己的分组中匹配，找不到对应名称时保留默认选择。切换不会复制业务凭据、编辑器内容或调试记录。授权会话沿用核心配置。
+
+分组切换依赖当前验证版本的原生选择器。自定义 Swagger UI 布局需保留顶部文档选择框。采用 CSP 时请按页面分别配置 [Knife4j 和 Scalar 的策略](content-security-policy.md)，包含两种策略的示例见 [独立消费宿主](../tests/OptionalModules.PackageConsumer/BrowserHost.cs)。
+
+## 运行示例
+
+在仓库根目录执行以下命令，将路径替换为已核对摘要的本地 JAR。
+
+```powershell
+$env:BING_KNIFE4J_JAR = (Resolve-Path ./ui/knife4j-openapi3-ui-4.5.0.jar).Path
+dotnet run --project samples/Bing.Samples.Knife4j -c Release -- --urls http://127.0.0.1:5078
+```
+
+访问 http://127.0.0.1:5078/ 即可切换 orders 和 inventory 两个分组。[示例代码](../samples/Bing.Samples.Knife4j/Program.cs) 仅提供本地公开的演示数据。
+
+## 独立包浏览器验证
+
+保留上面的 JAR 环境变量，安装锁定的前端资源和 Chromium 后执行以下命令。
+
+```powershell
+npm ci --prefix eng/scalar --ignore-scripts
+npm ci --prefix tests/browser
+Push-Location tests/browser
+npx playwright install chromium
+Pop-Location
+$env:BING_SCALAR_SCRIPT = (Resolve-Path eng/scalar/node_modules/@scalar/api-reference/dist/browser/standalone.js).Path
+./eng/verify-optional-package-consumer.ps1 -BrowserUI
+```
+
+该选项使用 net10.0 独立消费程序和本地 NuGet 源。日志 browser-ui.log 记录两个独立入口和三套 UI 共存的结果。共存场景验证关闭 CSP、Hash 和 Nonce 下的双向切换、手动改组和退出后的访问限制。Knife4j 在调试页的请求头中勾选 Authorization 并填写 Bearer 测试值，清空后取消勾选，依次验证 401、200、401。测试使用操作级 security 声明，不覆盖全局 Authorize 的凭据持久化。两套页面退出后均检查文档重新返回 401。
 
 ## 多文档切换
 

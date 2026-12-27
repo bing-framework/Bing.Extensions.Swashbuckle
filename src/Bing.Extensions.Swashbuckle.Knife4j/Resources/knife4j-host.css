@@ -507,3 +507,14 @@
     visibility: visible;
   }
 }
+
+/* 同时启用三套 UI 时，切换入口和会话操作分两行显示。 */
+#knife4j-host-nav:has(a[href*="scalar"]):has(a[href$="logout"]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: auto;
+  gap: 2px;
+}
+.knife4j-host-ready .ant-layout-sider:has(a[href*="scalar"]):has(a[href$="logout"]) .knife4j-menu {
+  height: calc(100vh - 138px);
+}

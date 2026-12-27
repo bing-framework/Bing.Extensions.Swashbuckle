@@ -12,6 +12,14 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.OpenApi.Models;
 
+#if NET10_0_OR_GREATER
+if (args is ["--ui", var ui])
+{
+    await BrowserHost.RunAsync(ui);
+    return 0;
+}
+#endif
+
 var reportPath = Argument("--report");
 var manifestPath = Argument("--candidate-manifest");
 var checks = new List<object>();

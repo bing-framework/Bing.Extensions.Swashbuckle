@@ -15,8 +15,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.OpenApi.Models;
-using Microsoft.OpenApi.Writers;
-using Swashbuckle.AspNetCore.Swagger;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -198,15 +196,29 @@ public sealed class Knife4jTests : IDisposable
         Assert.True(JsonElement.DeepEquals(example, await response.Content.ReadFromJsonAsync<JsonElement>()));
     }
 
+    [Fact]
+    public async Task Unified_registration_only_links_the_enabled_knife4j_adapter()
+    {
+        using var host = Start("docs", "/tenant", unified: true);
+        using var client = host.GetTestClient();
+        var page = await client.GetStringAsync("/tenant/docs/index.html");
+        Assert.Contains("data-knife4j", page);
+        Assert.DoesNotContain("data-scalar", page);
+        var html = await client.GetStringAsync("/tenant/docs/resources/knife4j/index.html");
+        Assert.Contains("ui-navigation.js", html);
+        Assert.DoesNotContain("data-scalar", html);
+    }
+
     private IHost Start(string prefix, string pathBase, bool protect = false,
         SwaggerContentSecurityPolicyOptions policy = null, string document = "/openapi/v1.json",
-        bool groups = false, bool custom = false, bool openApi31 = false) =>
+        bool groups = false, bool custom = false, bool openApi31 = false, bool unified = false) =>
         new HostBuilder().ConfigureWebHost(web => web.UseTestServer()
             .ConfigureServices(services => Configure(services, prefix, protect, policy, custom, openApi31))
             .Configure(app =>
             {
                 if (pathBase.Length > 0) app.UsePathBase(pathBase);
-                if (groups) app.UseSwaggerExWithKnife4jGroups(_jar);
+                if (unified) app.UseSwaggerEx(options => options.UseKnife4j(_jar));
+                else if (groups) app.UseSwaggerExWithKnife4jGroups(_jar);
                 else app.UseSwaggerExWithKnife4j(_jar, document);
                 app.UseRouting();
                 app.UseEndpoints(routes => routes.MapControllers());
@@ -355,92 +367,3 @@ public sealed class InventoryController : ControllerBase
 
 #nullable enable
 public record InventoryItem(string Sku, string? Label, int Quantity);
-
-// 仅替换测试宿主中的库存样本，订单仍走 Swashbuckle 的 3.0 序列化。
-internal sealed class Inventory31Serializer : ISwaggerDocumentSerializer
-{
-    public void SerializeDocument(OpenApiDocument document, IOpenApiWriter writer, Microsoft.OpenApi.OpenApiSpecVersion version)
-    {
-        if (document.Info.Version != "2")
-        {
-            document.SerializeAsV3(writer);
-            return;
-        }
-        writer.WriteRaw("""
-            {
-              "openapi": "3.1.0",
-              "info": { "title": "Inventory API", "version": "2" },
-              "paths": {
-                "/api/inventory": {
-                  "get": {
-                    "tags": ["Inventory"], "summary": "List inventory", "operationId": "listInventory",
-                    "responses": {
-                      "200": {
-                        "description": "OK",
-                        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InventoryItem" } } }
-                      }
-                    }
-                  },
-                  "post": {
-                    "tags": ["Inventory"], "summary": "Save inventory", "operationId": "saveInventory",
-                    "requestBody": {
-                      "required": true,
-                      "content": {
-                        "application/json": {
-                          "schema": { "$ref": "#/components/schemas/InventoryWrite" },
-                          "example": {
-                            "sku": "draft", "label": null, "quantity": 1,
-                            "source": { "supplierId": "S1" }, "note": "draft",
-                            "batches": [[{ "sku": "sample-row", "label": null, "quantity": 3 }]]
-                          }
-                        }
-                      }
-                    },
-                    "responses": {
-                      "200": {
-                        "description": "Saved inventory",
-                        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InventoryWrite" } } }
-                      }
-                    }
-                  }
-                }
-              },
-              "components": {
-                "schemas": {
-                  "Warehouse": {
-                    "type": "object", "required": ["warehouseId"],
-                    "properties": { "warehouseId": { "type": "string" } }
-                  },
-                  "Supplier": {
-                    "type": "object", "required": ["supplierId"],
-                    "properties": { "supplierId": { "type": "string" } }
-                  },
-                  "InventoryWrite": {
-                    "type": "object",
-                    "properties": {
-                      "sku": { "type": "string" },
-                      "label": { "type": ["string", "null"] },
-                      "quantity": { "type": ["integer", "string"] },
-                      "source": { "description": "oneOf · Warehouse | Supplier", "oneOf": [
-                        { "$ref": "#/components/schemas/Warehouse" }, { "$ref": "#/components/schemas/Supplier" }
-                      ] },
-                      "note": { "description": "anyOf · string | null", "anyOf": [{ "type": "string" }, { "type": "null" }] },
-                      "batches": { "description": "InventoryItem[][]", "type": "array", "items": {
-                        "type": "array", "items": { "$ref": "#/components/schemas/InventoryItem" }
-                      } }
-                    }
-                  },
-                  "InventoryItem": {
-                    "type": "object",
-                    "properties": {
-                      "sku": { "type": "string" },
-                      "label": { "type": ["string", "null"] },
-                      "quantity": { "type": ["integer", "string"] }
-                    }
-                  }
-                }
-              }
-            }
-            """);
-    }
-}

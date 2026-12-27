@@ -32,6 +32,8 @@
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\export.js" />
 		<EmbeddedResource Include="Bing\Swashbuckle\Resources\index.html" />
         <EmbeddedResource Include="Bing\Swashbuckle\Resources\authorization-storage.js" />
+        <EmbeddedResource Include="Bing\Swashbuckle\Resources\ui-navigation.js" />
+        <EmbeddedResource Include="Bing\Swashbuckle\Resources\ui-navigation.css" />
         <EmbeddedResource Include="Bing\Swashbuckle\Resources\registered-callbacks.js" />
         <EmbeddedResource Include="Bing\Swashbuckle\Resources\csp-index.html" />
         <EmbeddedResource Include="Bing\Swashbuckle\Resources\csp-initializer.js" />

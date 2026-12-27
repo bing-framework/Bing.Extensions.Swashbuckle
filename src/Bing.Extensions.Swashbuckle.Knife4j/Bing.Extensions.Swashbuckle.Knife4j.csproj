@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Shared/LocalDocuments.cs" Link="LocalDocuments.cs" />
     <Compile Include="../Shared/AuthorizationHelp.cs" Link="AuthorizationHelp.cs" />
     <EmbeddedResource Include="../Shared/authorization-help.*" LogicalName="Bing.Swashbuckle.%(Filename)%(Extension)" />
     <None Include="../../docs/knife4j.md" Pack="true" PackagePath="README.md" />

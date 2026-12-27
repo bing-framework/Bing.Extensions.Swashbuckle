@@ -47,6 +47,8 @@ jobs:
               if (!(Test-Path "$env:BING_SCALAR_EVIDENCE/$major.*/$file")) { throw "Missing Scalar browser result for .NET $major ($file)." }
             }
           }
+      - name: Build Knife4j sample
+        run: dotnet build samples/Bing.Samples.Knife4j -c Release
       - name: Test Knife4j with the official UI in Chromium
         shell: pwsh
         run: |
@@ -74,10 +76,15 @@ jobs:
         run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle.Aggregation/Bing.Extensions.Swashbuckle.Aggregation.csproj artifacts/optional-audit-Aggregation.json
       - name: Pack and verify local optional package consumer
         shell: pwsh
-        run: ./eng/verify-optional-package-consumer.ps1
+        run: |
+          $env:BING_KNIFE4J_JAR = Join-Path $env:RUNNER_TEMP 'knife4j-openapi3-ui-4.5.0.jar'
+          $env:BING_SCALAR_SCRIPT = (Resolve-Path eng/scalar/node_modules/@scalar/api-reference/dist/browser/standalone.js).Path
+          ./eng/pack-candidate.ps1
+          ./eng/pack-candidate.ps1 -VerifyOnly
+          ./eng/verify-optional-package-consumer.ps1 -BrowserUI -SkipPack -PackageDirectory artifacts/packages
       - name: Verify Scalar net6 package consumer
         shell: pwsh
-        run: ./eng/verify-optional-package-consumer.ps1 -Framework net6.0
+        run: ./eng/verify-optional-package-consumer.ps1 -Framework net6.0 -SkipPack -PackageDirectory artifacts/packages
       - name: Verify aggregation parser process boundaries
         shell: pwsh
         run: ./eng/verify-aggregation-boundaries.ps1 -OutputDirectory artifacts/aggregation-boundaries
@@ -91,5 +98,7 @@ jobs:
             artifacts/optional-package-consumer/*/*.json
             artifacts/optional-package-consumer/*/*.log
             artifacts/optional-package-consumer/*/NuGet.Config
-            artifacts/optional-package-consumer/*/packages/*.nupkg
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
+            artifacts/packages/candidate-*.json
             artifacts/aggregation-boundaries

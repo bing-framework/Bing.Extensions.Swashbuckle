@@ -2,7 +2,7 @@
 
 ## 1.6.0-rc.1 候选版本
 
-从 1.5.4 升级时，先更新核心包，再按需安装同版本的 FluentValidation、Scalar、Knife4j 或 Aggregation。已有 Swagger UI 可继续使用。参见[五包兼容矩阵](release-notes-1.6.0-rc.1.md#选择安装内容)和[版本变更记录](../CHANGELOG.md)。
+从 1.5.4 升级时，先更新核心包，再按需安装同版本的 FluentValidation、Scalar、Knife4j 或 Aggregation。已有 Swagger UI 和显式文件路径可继续使用。改用无参 UseKnife4j 或 UseScalar 时，在启动项目加装同版本的对应 .Assets 包，保留发布目录中的 BingUI 文件夹。参见[候选包兼容矩阵](release-notes-1.6.0-rc.1.md#选择安装内容)和[版本变更记录](../CHANGELOG.md)。
 
 ## 从 1.5.4 升级的检查清单
 
@@ -25,9 +25,9 @@
 
 ## 维护者打包
 
-在仓库根目录使用 PowerShell 7 运行 `Publish.bat`，默认将五个包和符号包写入 `artifacts/packages`，并生成 `candidate-<版本>.json` 记录十个文件的 SHA-256。验收后保留整套文件。再次打包会更新同版本清单，需重新确认产物。
+先按[资源包指南](ui-assets.md#从源码构建资源包)准备 BING_KNIFE4J_JAR 和 BING_SCALAR_SCRIPT。在仓库根目录使用 PowerShell 7 运行 `Publish.bat`，默认将七个主包和五个符号包写入 `artifacts/packages`，并生成 `candidate-<版本>.json` 记录十二个文件的 SHA-256。运行 `./eng/pack-candidate.ps1 -VerifyOnly` 可离线复核，不上传。验收后保留整套文件。再次打包会更新同版本清单，需重新确认产物。
 
-正式发布前需确认版本及验收结果。显式传入 `-Publish` 时，脚本直接校验现有文件，任一文件缺失或内容变化都会终止发布。校验通过后，确认版本并输入 API 密钥才会向 nuget.org 依次推送五个包。
+正式发布前需确认版本及验收结果。显式传入 `-Publish` 时，脚本直接校验现有文件，任一文件缺失或内容变化都会终止发布。校验通过后，确认版本并输入 API 密钥才会向 nuget.org 依次推送七个包。
 
 ## 重新生成客户端后的错误处理
 

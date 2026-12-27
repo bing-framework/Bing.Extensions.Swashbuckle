@@ -280,8 +280,49 @@ public sealed class ScalarTests : IDisposable
             .Single(value => value.StartsWith("SWAGGER_AUTH_COOKIE=", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("docs", "/tenant")]
+    [InlineData("", "")]
+    public async Task Groups_preserve_local_names_order_and_path_base(string prefix, string pathBase)
+    {
+        using var host = Start(prefix, pathBase, false, groups: true,
+            csp: new SwaggerContentSecurityPolicyOptions { Mode = SwaggerContentSecurityPolicyMode.Hash });
+        using var client = host.GetTestClient();
+        var html = await client.GetStringAsync(pathBase + (prefix == "" ? "" : "/" + prefix) + "/resources/scalar/");
+        using var config = JsonDocument.Parse(ReadAttribute(html, "data-scalar-config"));
+        Assert.False(config.RootElement.TryGetProperty("url", out _));
+        var sources = config.RootElement.GetProperty("sources").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Orders", "Inventory" }, sources.Select(x => x.GetProperty("title").GetString()));
+        Assert.Equal(new[] { pathBase + "/openapi/v1.json", pathBase + "/openapi/v2.json" },
+            sources.Select(x => x.GetProperty("url").GetString()));
+    }
+
+    [Fact]
+    public async Task Unified_registration_only_links_the_enabled_scalar_adapter()
+    {
+        using var host = Start("", "/tenant", false, groups: true, unified: true);
+        using var client = host.GetTestClient();
+        var page = await client.GetStringAsync("/tenant/index.html");
+        Assert.Contains("data-scalar", page);
+        Assert.DoesNotContain("data-knife4j", page);
+        var html = await client.GetStringAsync("/tenant/resources/scalar/?group=missing");
+        Assert.Contains("ui-navigation.js", html);
+        Assert.Contains("/tenant/openapi/v1.json", html);
+        Assert.DoesNotContain("knife4j/index.html", html);
+        Assert.DoesNotContain("missing", html);
+    }
+
+    [Fact]
+    public async Task Empty_endpoint_list_does_not_invent_a_document()
+    {
+        using var host = Start("docs", "", false, unified: true);
+        using var client = host.GetTestClient();
+        var html = await client.GetStringAsync("/docs/resources/scalar/");
+        Assert.Contains("\"sources\":[]", html);
+    }
+
     private IHost Start(string prefix, string pathBase, bool protect, string document = "/openapi/v1.json",
-        SwaggerContentSecurityPolicyOptions csp = null, string projectName = "My Api")
+        SwaggerContentSecurityPolicyOptions csp = null, string projectName = "My Api", bool groups = false, bool unified = false)
         => new HostBuilder().ConfigureWebHost(web => web.UseTestServer().ConfigureServices(services =>
         {
             services.AddControllers();
@@ -289,6 +330,13 @@ public sealed class ScalarTests : IDisposable
             {
                 options.RoutePrefix = prefix;
                 options.ProjectName = projectName;
+                if (groups) options.UseSwaggerUIAction = ui =>
+                {
+                    ui.SwaggerEndpoint("../openapi/v1.json", "Orders");
+                    ui.SwaggerEndpoint("https://example.org/external", "External");
+                    ui.SwaggerEndpoint("/query?x", "Query");
+                    ui.SwaggerEndpoint("/openapi/v2.json", "Inventory");
+                };
                 options.ContentSecurityPolicy = csp;
                 options.UseSwaggerAction = swagger => swagger.RouteTemplate = "openapi/{documentName}.json";
                 if (protect) options.SwaggerAuthorizations.Add(new SwaggerAuthorizationUser("test", "test"));
@@ -296,6 +344,8 @@ public sealed class ScalarTests : IDisposable
         }).Configure(app =>
         {
             if (pathBase.Length > 0) app.UsePathBase(pathBase);
-            app.UseSwaggerExWithScalar(_script, document);
+            if (unified) app.UseSwaggerEx(options => options.UseScalar(_script));
+            else if (groups) app.UseSwaggerExWithScalarGroups(_script);
+            else app.UseSwaggerExWithScalar(_script, document);
         })).Start();
 }

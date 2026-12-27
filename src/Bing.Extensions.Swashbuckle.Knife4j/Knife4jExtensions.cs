@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection;
-using Swashbuckle.AspNetCore.SwaggerUI;
 
 namespace Bing.Swashbuckle.Knife4j;
 
@@ -50,6 +49,8 @@ public static class Knife4jExtensions
             // 深色系统偏好下复现的 4.5.0 调试页布局属性。
             "'sha256-2dgqFcMjhKqHoYDvSA/vV5We+S0o4nvpWXR5p8aZkYQ=' " +
             "'sha256-qoPM0+i/X11zk8lpIYxaCjxLSZWBCMBBJvJ8zde6Ml8=' " +
+            // Ace 在全选前绘制的当前行标记，height:14px;top:154px;left:0;right:0;
+            "'sha256-yfoHeWj6X/PMSIIbpdE9h4wPtL835sg4mg0zzgmMFms=' " +
             "'sha256-SwPGanxIpSof3snLnnIz0TGh1MQ83fOLC9uuckofiz4='";
         return context.DefaultPolicy
             .Replace("style-src 'self'", "style-src 'self' " + sheets)
@@ -73,22 +74,27 @@ public static class Knife4jExtensions
     public static IApplicationBuilder UseSwaggerExWithKnife4jGroups(this IApplicationBuilder app, string jarFile)
         => UseKnife4j(app, jarFile, null);
 
+    /// <summary>使用 Knife4j.Assets 包复制到应用输出目录的官方 JAR。</summary>
+    public static void UseKnife4j(this SwaggerExOptions options)
+        => options.UseKnife4j(Path.Combine(AppContext.BaseDirectory, "BingUI", "Knife4j", "knife4j-openapi3-ui-4.5.0.jar"));
+
+    /// <summary>在同一条 Swagger 管线中启用 Knife4j 分组页面和导航。</summary>
+    public static void UseKnife4j(this SwaggerExOptions options, string jarFile)
+        => options.Knife4jUI = app => MountKnife4j(app, jarFile, null);
+
     private static IApplicationBuilder UseKnife4j(IApplicationBuilder app, string jarFile, string? documentPath)
+    {
+        app.UseSwaggerEx();
+        return MountKnife4j(app, jarFile, documentPath);
+    }
+
+    private static IApplicationBuilder MountKnife4j(IApplicationBuilder app, string jarFile, string? documentPath)
     {
         var (page, assets) = LoadBundle(jarFile);
         var options = app.ApplicationServices.GetRequiredService<SwaggerExOptions>();
-        var configure = options.UseSwaggerUIAction;
-        SwaggerUIOptions uiOptions = null!;
-        options.UseSwaggerUIAction = ui =>
-        {
-            configure?.Invoke(ui);
-            // 核心稍后补齐自动生成的端点，读取最终配置才能保留分组顺序。
-            uiOptions = ui;
-        };
-        // 先运行核心管线，使整个资源目录沿用文档登录和宿主授权。
-        app.UseSwaggerEx();
         return app.Use(async (context, next) =>
         {
+            var uiOptions = options.SwaggerUiOptions;
             var request = context.Request;
             var prefix = uiOptions.RoutePrefix.Length == 0 ? "" : "/" + uiOptions.RoutePrefix;
             var route = prefix + "/resources/knife4j";
@@ -107,7 +113,6 @@ public static class Knife4jExtensions
                 response.Headers.Allow = "GET";
                 return;
             }
-            var settings = context.RequestServices.GetRequiredService<SwaggerExOptions>();
             switch (remaining.Value)
             {
                 case "":
@@ -119,14 +124,14 @@ public static class Knife4jExtensions
                 case "/v3/api-docs/swagger-config":
                     var contextPath = request.PathBase.ToString();
                     var documents = documentPath == null
-                        ? LocalDocuments(uiOptions, prefix)
-                        : new[] { (Name: settings.ProjectName, Path: documentPath) };
+                        ? LocalDocuments.Resolve(uiOptions, prefix)
+                        : new[] { (Name: options.ProjectName, Path: documentPath) };
                     var urls = documents.Select(doc => new { name = doc.Name, url = contextPath + doc.Path, contextPath });
                     await response.WriteAsJsonAsync(new { urls });
                     break;
                 case "/index.html":
                     response.ContentType = "text/html; charset=utf-8";
-                    await response.WriteAsync(Render(context, settings, page, prefix), context.RequestAborted);
+                    await response.WriteAsync(Render(context, options, page, prefix), context.RequestAborted);
                     break;
                 case "/authorization-help.css":
                     response.ContentType = "text/css; charset=utf-8";
@@ -145,28 +150,17 @@ public static class Knife4jExtensions
         });
     }
 
-    private static IEnumerable<(string Name, string Path)> LocalDocuments(SwaggerUIOptions ui, string prefix)
-    {
-        // 相对地址按 Swagger UI 入口解析，PathBase 由当前请求统一添加。
-        var root = new Uri("https://localhost" + prefix + "/");
-        foreach (var endpoint in ui.ConfigObject.Urls)
-        {
-            var url = endpoint.Url;
-            if (string.IsNullOrWhiteSpace(url) || url.StartsWith("//", StringComparison.Ordinal) ||
-                url.IndexOfAny(['\\', '?', '#']) >= 0 || !Uri.TryCreate(url, UriKind.Relative, out var relative))
-                continue;
-            yield return (endpoint.Name, new Uri(root, relative).AbsolutePath);
-        }
-    }
-
     private static string Render(HttpContext context, SwaggerExOptions options, string page, string prefix)
     {
         var encoder = HtmlEncoder.Default;
         var ui = encoder.Encode(context.Request.PathBase + prefix);
         var logout = options.SwaggerAuthorizations?.Any() == true && !options.Authorization.UseHostAuthorization
             ? $" data-logout=\"{ui}/logout\"" : "";
+        var scalar = options.ScalarUI == null ? "" : " data-scalar='../scalar/'";
         var host = "<link rel=\"stylesheet\" href=\"knife4j-host.css\">" +
-            $"<script defer src=\"knife4j-host.js\" data-swagger-ui=\"{ui}/index.html\"{logout}></script>";
+            $"<script defer src=\"knife4j-host.js\" data-swagger-ui=\"{ui}/index.html\"{logout}{scalar}></script>";
+        if (options.Knife4jUI != null)
+            host += "<script defer src='../../resources?name=ui-navigation.js' data-page='knife4j'></script>";
         if (logout.Length > 0)
             host += AuthorizationHelp.Stylesheet + "<template id=\"authorization-help\">" + AuthorizationHelp.Render("调试") + "</template>";
         var html = page.Replace("<html lang=en>", "<html lang=zh-CN>")

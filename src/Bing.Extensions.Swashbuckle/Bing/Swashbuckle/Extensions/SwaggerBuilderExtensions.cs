@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Bing.Swashbuckle.Controllers;
 using Bing.Swashbuckle.Core.Authorization;
 using Bing.Swashbuckle.Internals;
@@ -51,6 +52,22 @@ public static class SwaggerBuilderExtensions
         options.InitSwaggerUiOptions(ui);
         ui.RoutePrefix = (ui.RoutePrefix ?? string.Empty).Trim('/');
         context.BuildSwaggerEndpoint(ui, app.ApplicationServices.GetRequiredService<IOptions<SwaggerGenOptions>>().Value);
+        // 在自动分组生成后追加本地聚合入口，避免 SwaggerEndpoint 抑制自动发现。
+        if (options.AggregatedDocuments.Count > 0)
+        {
+            var parent = string.Concat(Enumerable.Repeat("../", ui.RoutePrefix.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries).Length));
+            foreach (var doc in options.AggregatedDocuments)
+                ui.SwaggerEndpoint(parent + doc.Path.Substring(1), doc.Name);
+        }
+        if (options.DefaultDocumentName != null && ui.ConfigObject.Urls != null)
+            ui.ConfigObject.Urls = ui.ConfigObject.Urls.OrderByDescending(doc => doc.Name == options.DefaultDocumentName).ToArray();
+        if (options.ScalarUI != null || options.Knife4jUI != null)
+        {
+            var scalar = options.ScalarUI == null ? "" : " data-scalar";
+            var knife = options.Knife4jUI == null ? "" : " data-knife4j";
+            ui.HeadContent += $"<script defer src='resources?name=ui-navigation.js'{scalar}{knife}></script>" +
+                "<link rel='stylesheet' href='resources?name=ui-navigation.css'>";
+        }
         if (options.EnableAuthorization()) app.UseMiddleware<SwaggerAuthorizeMiddleware>();
         if (options.ContentSecurityPolicy != null) SwaggerCspUI.Use(app, options, ui);
         var resourcePath = "/" + (ui.RoutePrefix.Length == 0 ? "" : ui.RoutePrefix + "/") + "resources";
@@ -68,6 +85,8 @@ public static class SwaggerBuilderExtensions
             http.Response.ContentType = result.ContentType;
             await http.Response.WriteAsync(result.Content ?? string.Empty);
         });
+        options.ScalarUI?.Invoke(app);
+        options.Knife4jUI?.Invoke(app);
         app.UseSwagger(swagger);
 #if NETCOREAPP3_1 || NET5_0
         LegacySwaggerUI.Use(app, ui);

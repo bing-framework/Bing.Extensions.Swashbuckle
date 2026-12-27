@@ -670,7 +670,9 @@ async function assertSingleLine(locator, label) {
           batches: [[{ sku: 'row', label: null, quantity: 7 }]]
         };
         await postEditor.locator('.ace_content').click();
+        await postEditor.locator('.ace_active-line').first().waitFor({ state: 'attached' });
         await page.keyboard.press('Control+A');
+        await postEditor.locator('.ace_selection').first().waitFor({ state: 'attached' });
         await page.keyboard.insertText(JSON.stringify(expectedInput));
         await apiTab.locator('.ant-tabs-tab').filter({ hasText: '文档' }).first().click();
         await postDebugTab.click();

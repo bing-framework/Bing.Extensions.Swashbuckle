@@ -4,6 +4,8 @@
 
 本可选包仅支持 net10.0，提供多个独立文档入口。该入口保留原文档的 paths、servers、schema、operationId 和引用。[显式网关合并](aggregation-merge.md) 与 [租户文档隔离](tenant-documents.md) 使用独立注册和入口；不依赖 Ocelot，不改变核心包依赖。
 
+需要同时保留自动生成的本地文档与聚合入口时，使用 [AddAggregatedDocument 和默认分组](ui-assets.md#常用配置及聚合) 统一接入 Swagger UI、Knife4j 和 Scalar。
+
 ## 已批准的实现边界
 
 `AddSwaggerDocumentAggregation` 接收宿主固定配置的服务 ID、绝对 HTTP(S) URI 和请求头。`ISwaggerDocumentAggregator.GetDocumentAsync(serviceId, cancellationToken)` 只接受白名单 ID；没有任意 URL 参数，不转发浏览器的 query、Authorization、Cookie 或其他请求头。远程凭据只来自宿主配置。

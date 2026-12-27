@@ -1,0 +1,9 @@
+#bing-ui-navigation {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding: .5rem max(20px, (100% - 1420px) / 2);
+  background: #1b1b1b;
+  font: 600 14px/1.5 system-ui, sans-serif;
+}
+#bing-ui-navigation a { color: #fff; text-underline-offset: 3px; }

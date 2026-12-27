@@ -11,6 +11,8 @@
     <PackageReference Include="Bing.Extensions.Swashbuckle.Scalar" Version="$(TestPackageVersion)" />
     <PackageReference Include="Bing.Extensions.Swashbuckle.Aggregation" Version="$(TestPackageVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageReference Include="Bing.Extensions.Swashbuckle.Knife4j" Version="$(TestPackageVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="Bing.Extensions.Swashbuckle.Scalar.Assets" Version="$(TestPackageVersion)" Condition="'$(TestUIAssets)' == 'true'" />
+    <PackageReference Include="Bing.Extensions.Swashbuckle.Knife4j.Assets" Version="$(TestPackageVersion)" Condition="'$(TestUIAssets)' == 'true'" />
     <None Update="scalar-fixture.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="RequireCandidateVersion" BeforeTargets="CollectPackageReferences;PrepareForBuild">

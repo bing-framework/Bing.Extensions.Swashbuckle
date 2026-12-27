@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -28,23 +29,42 @@ public static class ScalarReferenceExtensions
             || documentPath.Contains('?') || documentPath.Contains('#')
             || Array.Exists(documentPath.Split('/'), part => part == "." || part == ".." || part.Contains('%')))
             throw new ArgumentException("Scalar documentPath must be an application-local absolute path without query or traversal.", nameof(documentPath));
+        return UseScalar(app, scriptFile, documentPath);
+    }
+
+    /// <summary>按 Swagger UI 最终配置的名称和顺序展示本地文档分组。</summary>
+    public static IApplicationBuilder UseSwaggerExWithScalarGroups(this IApplicationBuilder app, string scriptFile)
+        => UseScalar(app, scriptFile, null);
+
+    /// <summary>在同一条 Swagger 管线中启用 Scalar 分组页面和导航。</summary>
+    public static void UseScalar(this SwaggerExOptions options, string scriptFile = null,
+        Action<ScalarUIOptions> configure = null)
+    {
+        var ui = new ScalarUIOptions();
+        configure?.Invoke(ui);
+        scriptFile ??= Path.Combine(AppContext.BaseDirectory, "BingUI", "Scalar", "standalone.js");
+        options.ScalarUI = app => MountScalar(app, scriptFile, null, ui);
+    }
+
+    private static IApplicationBuilder UseScalar(IApplicationBuilder app, string scriptFile, string documentPath)
+    {
+        if (app == null) throw new ArgumentNullException(nameof(app));
+        app.UseSwaggerEx();
+        return MountScalar(app, scriptFile, documentPath);
+    }
+
+    private static IApplicationBuilder MountScalar(IApplicationBuilder app, string scriptFile, string documentPath, ScalarUIOptions ui = null)
+    {
         var script = File.ReadAllBytes(Path.GetFullPath(scriptFile ?? throw new ArgumentNullException(nameof(scriptFile))));
         if (script.Length == 0) throw new ArgumentException("Scalar script is empty.", nameof(scriptFile));
         var initializationScript = LoadResource("scalar-init.js");
         var mobileStyle = LoadResource("scalar-mobile.css");
         // 认证中间件始终先于 Scalar 执行，避免依赖宿主记住安全的中间件顺序。
-        var settings = app.ApplicationServices.GetRequiredService<SwaggerExOptions>();
-        var configureUi = settings.UseSwaggerUIAction;
-        var prefix = "";
-        settings.UseSwaggerUIAction = ui =>
-        {
-            configureUi?.Invoke(ui);
-            prefix = (ui.RoutePrefix ?? "").Trim('/');
-        };
-        app.UseSwaggerEx();
+        var options = app.ApplicationServices.GetRequiredService<SwaggerExOptions>();
         app.Use(async (context, next) =>
         {
-            var options = context.RequestServices.GetRequiredService<SwaggerExOptions>();
+            var uiOptions = options.SwaggerUiOptions;
+            var prefix = uiOptions.RoutePrefix;
             var route = (prefix.Length == 0 ? "" : "/" + prefix) + "/resources/scalar";
             var path = context.Request.Path.Value;
             var isInitializer = options.ContentSecurityPolicy != null && path == route + "/scalar-init.js";
@@ -72,12 +92,25 @@ public static class ScalarReferenceExtensions
                 await context.Response.Body.WriteAsync(isInitializer ? initializationScript : script, context.RequestAborted);
                 return;
             }
-            var config = JsonSerializer.Serialize(new
+            var settingsData = new Dictionary<string, object>
             {
-                url = context.Request.PathBase + documentPath, persistAuth = false, withDefaultFonts = false,
-                telemetry = false, showDeveloperTools = "never", showToolbar = "never", hideClientButton = true,
-                agent = new { disabled = true }, mcp = new { disabled = true }
-            });
+                ["persistAuth"] = false, ["withDefaultFonts"] = false, ["telemetry"] = false,
+                ["showDeveloperTools"] = "never", ["showToolbar"] = "never", ["hideClientButton"] = true,
+                ["agent"] = new { disabled = true }, ["mcp"] = new { disabled = true }
+            };
+            if (ui?.Theme != null) settingsData["theme"] = ui.Theme;
+            if (ui?.HideSearch == true) settingsData["hideSearch"] = true;
+            if (ui?.HideTestRequestButton == true) settingsData["hideTestRequestButton"] = true;
+            if (documentPath == null)
+            {
+                var group = options.ScalarUI == null ? null : context.Request.Query["group"].ToString();
+                settingsData["sources"] = LocalDocuments.Resolve(uiOptions, prefix.Length == 0 ? "" : "/" + prefix)
+                    .Select(doc => new { title = doc.Name, url = context.Request.PathBase + doc.Path,
+                        @default = doc.Name == group });
+            }
+            else
+                settingsData["url"] = context.Request.PathBase + documentPath;
+            var config = JsonSerializer.Serialize(settingsData);
             var swaggerLink = HtmlEncoder.Default.Encode(context.Request.PathBase + (prefix.Length == 0 ? "" : "/" + prefix) + "/index.html");
             var logout = options.SwaggerAuthorizations?.Any() == true && !options.Authorization.UseHostAuthorization
                 ? " · <a href=\"" + HtmlEncoder.Default.Encode(context.Request.PathBase + (prefix.Length == 0 ? "" : "/" + prefix) + "/logout") + "\">退出文档</a>" : "";
@@ -91,10 +124,13 @@ public static class ScalarReferenceExtensions
             var scripts = "<script src=\"scalar.js\"" + nonceAttribute + "></script>"
                 + (csp == null ? "<script>Scalar.createApiReference('#app'," + config + ");</script>"
                     : "<script src=\"scalar-init.js\"" + nonceAttribute + "></script>");
+            if (options.ScalarUI != null)
+                scripts += "<script src='../../resources?name=ui-navigation.js' data-page='scalar'" + nonceAttribute + "></script>";
+            var knifeLink = options.Knife4jUI == null ? "" : " · <a href='../knife4j/index.html'>Knife4j</a>";
             context.Response.ContentType = "text/html; charset=utf-8";
             await context.Response.WriteAsync("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" + nonceMeta + "<title>" +
                 HtmlEncoder.Default.Encode(options.ProjectName) + "</title>" + (logout.Length > 0 ? AuthorizationHelp.Stylesheet : "") +
-                "<link rel=\"stylesheet\" href=\"scalar-mobile.css\"></head><body><nav><a href=\"" + swaggerLink + "\">Swagger UI</a>" +
+                "<link rel=\"stylesheet\" href=\"scalar-mobile.css\"></head><body><nav><a href=\"" + swaggerLink + "\">Swagger UI</a>" + knifeLink +
                 (logout.Length > 0 ? AuthorizationHelp.Render("Test Request") : "") + logout +
                 "</nav>" + application + scripts + "</body></html>", context.RequestAborted);
         });

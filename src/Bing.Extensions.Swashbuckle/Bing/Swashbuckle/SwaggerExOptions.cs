@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Bing.Swashbuckle.Core.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Swashbuckle.AspNetCore.Swagger;
@@ -18,6 +19,26 @@ public class SwaggerExOptions
     /// 初始化一个<see cref="SwaggerExOptions"/>类型的实例
     /// </summary>
     public SwaggerExOptions() { }
+
+    // 适配包只挂载自己的页面，共用一次核心管线及最终文档列表。
+    internal Action<IApplicationBuilder> ScalarUI { get; set; }
+    internal Action<IApplicationBuilder> Knife4jUI { get; set; }
+
+    /// <summary>优先展示的文档分组名称。未匹配时保留原顺序。</summary>
+    public string DefaultDocumentName { get; set; }
+
+    internal List<(string Name, string Path)> AggregatedDocuments { get; } = new();
+
+    /// <summary>向三个 UI 追加宿主已映射的聚合或合并文档。路径从应用根目录计算，省略 PathBase。</summary>
+    public void AddAggregatedDocument(string name, string path)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A document name is required.", nameof(name));
+        if (string.IsNullOrWhiteSpace(path) || !path.StartsWith("/", StringComparison.Ordinal) ||
+            path.StartsWith("//", StringComparison.Ordinal) || path.IndexOfAny(new[] { '\\', '?', '#', '%' }) >= 0 ||
+            Array.Exists(path.Split('/'), part => part == "." || part == ".."))
+            throw new ArgumentException("Expected an application-local document path without PathBase.", nameof(path));
+        AggregatedDocuments.Add((name, path));
+    }
 
     /// <summary>
     /// 项目名称

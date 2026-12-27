@@ -5,6 +5,7 @@ param(
     [string] $Framework = 'net10.0',
     [string] $PackageVersion,
     [string] $EvidenceDirectory = 'artifacts/optional-package-consumer',
+    [switch] $BrowserUI,
     [switch] $SkipPack,
     [string] $PackageDirectory
 )
@@ -86,18 +87,23 @@ try {
     $sourceVersion = Invoke-Dotnet 'version-core' @('msbuild', "src/$($ids[0])/$($ids[0]).csproj", '-getProperty:PackageVersion', '-nologo')
     if ([string]::IsNullOrWhiteSpace($PackageVersion)) { $PackageVersion = $sourceVersion }
     if ($PackageVersion -notmatch '^[0-9][0-9A-Za-z.+-]*$') { throw "Invalid candidate version: $PackageVersion" }
+    $packIds = $ids
+    if ($BrowserUI) {
+        if ($Framework -ne 'net10.0') { throw 'The combined browser test requires net10.0.' }
+        $packIds += @('Bing.Extensions.Swashbuckle.Scalar.Assets', 'Bing.Extensions.Swashbuckle.Knife4j.Assets')
+    }
     if (-not $SkipPack) {
         if ($PackageVersion -cne $sourceVersion) { throw 'Requested version differs from the source PackageVersion; this gate never rewrites package versions.' }
-        foreach ($id in $ids) {
+        foreach ($id in $packIds) {
             if ($id -ne $ids[0]) {
-                $version = Invoke-Dotnet "version-$($id.Split('.')[-1])" @('msbuild', "src/$id/$id.csproj", '-getProperty:PackageVersion', '-nologo')
+                $version = Invoke-Dotnet "version-$id" @('msbuild', "src/$id/$id.csproj", '-getProperty:PackageVersion', '-nologo')
                 if ($version -cne $PackageVersion) { throw "$id source PackageVersion differs from core." }
             }
-            $null = Invoke-Dotnet "pack-$($id.Split('.')[-1])" @('pack', "src/$id/$id.csproj", '-c', 'Release', '-o', $feed)
+            $null = Invoke-Dotnet "pack-$id" @('pack', "src/$id/$id.csproj", '-c', 'Release', '-o', $feed)
         }
     } else {
         $inputFeed = [IO.Path]::GetFullPath($PackageDirectory, $repo)
-        foreach ($id in $ids) {
+        foreach ($id in $packIds) {
             Copy-Item -LiteralPath (Join-Path $inputFeed "$id.$PackageVersion.nupkg") -Destination $feed
         }
     }
@@ -123,13 +129,14 @@ try {
         os=[Runtime.InteropServices.RuntimeInformation]::OSDescription; powershell=$PSVersionTable.PSVersion.ToString()
         framework=$Framework; packageVersion=$PackageVersion; feed=$feed; isolatedCache=$cache
         sourceMapping='Bing.Extensions.Swashbuckle* -> local-candidate; * -> nuget.org'
-        scopeFiles=@(@('eng/verify-optional-package-consumer.ps1', '.github/workflows/optional-modules.yml') + @(
+        scopeFiles=@(@('eng/verify-optional-package-consumer.ps1', '.github/workflows/optional-modules.yml', 'tests/browser/package-ui.cjs') + @(
             Get-ChildItem -LiteralPath (Join-Path $repo 'tests/OptionalModules.PackageConsumer') -File | ForEach-Object { [IO.Path]::GetRelativePath($repo, $_.FullName) }
         ) | ForEach-Object { [ordered]@{ path=$_; sha256=(File-Hash (Join-Path $repo $_)) } })
     })
     [xml]$consumer = Get-Content -Raw -LiteralPath $project
     if (@($consumer.Project.ItemGroup.ProjectReference | Where-Object { $null -ne $_ }).Count -ne 0) { throw 'The package consumer must not contain ProjectReference.' }
     $properties = @("-p:TargetFrameworks=$Framework", "-p:TestPackageVersion=$PackageVersion", "-p:BaseIntermediateOutputPath=$intermediate", "-p:MSBuildProjectExtensionsPath=$intermediate", '-p:RestoreFallbackFolders=', '-p:RestoreAdditionalProjectFallbackFolders=')
+    if ($BrowserUI) { $properties += '-p:TestUIAssets=true' }
     $null = Invoke-Dotnet 'restore' (@('restore', $project, '--configfile', $configPath, '--packages', $cache, '--no-cache') + $properties)
     $null = Invoke-Dotnet 'build' (@('build', $project, '-c', 'Release', '--no-restore', '--output', $output) + $properties)
 
@@ -155,6 +162,29 @@ try {
     $httpChecks = @($result.checks | Where-Object { $null -ne $_.statusCode })
     if ('scalar-mobile-css' -notin $httpChecks.name) { throw 'Consumer did not request the Scalar mobile stylesheet.' }
     if (-not $result.passed -or $result.checks.Count -ne $expectedChecks -or $httpChecks.Count -ne $expectedHttp -or $result.assemblies.Count -ne $ids.Count) { throw 'Consumer report is incomplete.' }
+    if ($BrowserUI) {
+        $assetPackages = foreach ($id in $packIds | Where-Object { $_.EndsWith('.Assets') }) {
+            $package = Join-Path $feed "$id.$PackageVersion.nupkg"
+            $installed = Join-Path $cache $assets.libraries["$id/$PackageVersion"].path
+            $hash = File-Hash $package
+            if ($hash -ne (File-Hash (Join-Path $installed "$id.$PackageVersion.nupkg".ToLowerInvariant()))) {
+                throw "$id does not match the local package."
+            }
+            [ordered]@{ id=$id; version=$PackageVersion; sha256=$hash; path=$package }
+        }
+        Write-Json (Join-Path $run 'ui-assets.json') $assetPackages
+        $null = Invoke-Dotnet 'publish-ui' (@('publish', $project, '-f', $Framework, '-c', 'Release', '--no-restore', '-o', (Join-Path $run 'publish')) + $properties)
+        foreach ($dir in $output, (Join-Path $run 'publish')) {
+            foreach ($file in 'Knife4j/LICENSE.txt','Scalar/LICENSE.txt','Scalar/THIRD_PARTY_NOTICES') {
+                if (!(Test-Path (Join-Path $dir "BingUI/$file"))) { throw "Missing UI notice $file." }
+            }
+            if ((File-Hash "$dir/BingUI/Knife4j/knife4j-openapi3-ui-4.5.0.jar") -ne (File-Hash $env:BING_KNIFE4J_JAR) -or
+                (File-Hash "$dir/BingUI/Scalar/standalone.js") -ne (File-Hash $env:BING_SCALAR_SCRIPT)) { throw 'Unexpected UI asset bytes.' }
+        }
+        node (Join-Path $repo 'tests/browser/package-ui.cjs') (Join-Path $run 'publish/OptionalModules.PackageConsumer.dll') |
+            Tee-Object -FilePath (Join-Path $run 'browser-ui.log')
+        if ($LASTEXITCODE -ne 0) { throw 'Package UI browser tests failed.' }
+    }
     $status = 'PASS'
     Write-Host "OPTIONAL_PACKAGE_GATE_PASS framework=$Framework version=$PackageVersion checks=$expectedChecks http=$expectedHttp assemblies=$($ids.Count) evidence=$run"
 } catch {
@@ -163,7 +193,7 @@ try {
 } finally {
     foreach ($key in $savedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($key, $savedEnvironment[$key], 'Process') }
     Write-Json (Join-Path $run 'result.json') ([ordered]@{
-        status=$status; framework=$Framework; packageVersion=$PackageVersion; packedByThisRun=(-not $SkipPack)
+        status=$status; browserUI=$BrowserUI.IsPresent; framework=$Framework; packageVersion=$PackageVersion; packedByThisRun=(-not $SkipPack)
         candidatePackages=$candidatePackages; provenance=$provenance; commands=$commands.ToArray(); failure=$failure
         externalCiStatus='NOT_RUN_BY_LOCAL_SCRIPT'
     })

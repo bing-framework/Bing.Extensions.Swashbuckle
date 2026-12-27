@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Optional offline Knife4j 4.5.0 resources for Bing.Extensions.Swashbuckle.Knife4j.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <AssetFolder>Knife4j</AssetFolder>
+    <AssetFile>$(BING_KNIFE4J_JAR)</AssetFile>
+    <AssetName>knife4j-openapi3-ui-4.5.0.jar</AssetName>
+    <AssetHash>5D50EC693A1FFD5CC3CDC8B924D9A937512FB91854B35C2EDC97436F4DEBDD47</AssetHash>
+  </PropertyGroup>
+  <Import Project="../Shared/UIAssets.props" />
+</Project>

@@ -16,6 +16,9 @@
 
 ### 新增
 
+- Swagger UI、Knife4j 和 Scalar 支持统一注册、切换时保留分组、默认文档和本地聚合入口。Scalar 可配置主题、搜索及调试按钮。
+- 新增[两个可选 UI 资源包](docs/ui-assets.md)，保留原有路径注册方式。候选清单覆盖七个主包和五个符号包，支持 `-VerifyOnly` 离线复核。
+
 - 核心新增 net10.0，保留四个既有目标。支持 MVC 与 Minimal API 混合分组、版本路由和上传。可按操作版本标记弃用、后继版本，并在 net10.0 读取退役日期和迁移链接。详见 [API 生命周期](docs/document-delivery.md#api-生命周期与迁移)。
 - 扩展请求与响应示例、枚举机器元数据、跨程序集 XML 注释及继承解析。支持按需启用 [FluentValidation 规则投影](docs/fluentvalidation.md)。
 - 新增 [Scalar](docs/scalar.md)、[Knife4j](docs/knife4j.md)、[宿主授权与共享会话](docs/enterprise-authorization.md)及 [CSP 配置](docs/content-security-policy.md)。

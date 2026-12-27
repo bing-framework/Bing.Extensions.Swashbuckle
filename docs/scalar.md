@@ -2,6 +2,8 @@
 
 `Bing.Extensions.Swashbuckle.Scalar` 支持 netcoreapp3.1、net5.0、net6.0 和 net10.0。四个目标共用实现，复用核心的文档、授权和路径配置。Swagger UI 保留原入口。
 
+也可安装[可选静态资源包](ui-assets.md)，省去手动部署文件和传入路径的步骤。下文保留自行准备资源的接入方式。
+
 ## 接入
 
 ```csharp
@@ -24,6 +26,20 @@ dotnet run --project samples/Bing.Samples.FluentValidation -c Release -f net10.0
 ```
 
 发布时将该 standalone 文件及适用的第三方许可随宿主部署；本适配 NuGet 不内置第三方 JS。CI 锁定依赖并执行 npm audit。部署方自行选其他版本时应重新验证，不等同于自动支持所有版本。
+
+如需从 Swagger UI 切换到 Scalar 并保留当前分组，可用 `app.UseSwaggerEx(options => options.UseScalar(scriptFile));`。同时启用 Knife4j 的用法见 [三套 UI 共用管线](knife4j.md#三套-ui-共用管线)。
+
+## 多文档切换
+
+已有多个 SwaggerDoc 的应用可以用以下调用替换单文档入口。
+
+```csharp
+app.UseSwaggerExWithScalarGroups("assets/scalar-standalone.js");
+```
+
+Scalar 使用 Swagger UI 最终的本地文档名称和顺序。手动配置 SwaggerEndpoint 时，相对地址按 Swagger UI 目录解析，根路径按应用根目录解析。地址不用写 PathBase。与 Knife4j 一样，分组会跳过外部地址、查询串和片段，请至少配置一个本地文档。
+
+在 /tenant 下部署时，文档本身也要通过 servers 指明业务接口基路径。分组入口只处理文档地址，调试请求仍遵循 OpenAPI 文档中的服务器配置。
 
 ## 行为边界
 
@@ -56,7 +72,7 @@ dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release
 
 正式证据为 `artifacts/optimization-20261202/browser-sealed/result.json` 与 `scalar-api.json`。页面错误、外部资源请求均为 0；未通过页面脚本直接注入业务头绕过 UI。`--path-base /gateway` 可用于样例部署验证；CI 调用该浏览器脚本并保存 `artifacts/fluentvalidation/followup-browser`。
 
-O08 的独立 nupkg consumer 验证本地包及脚本字节传输，使用 fixture 而非完整第三方 UI；真实浏览器行为以本节证据为准。其他旧框架和跨 UI Token 的后续方案见 [优化方案](optimization-solutions-2026-12-02.md)。
+独立消费测试默认用 fixture 验证脚本传输。加上 [浏览器验证开关](knife4j.md#独立包浏览器验证) 可使用真实 Scalar，验证从订单切换到 3.1 库存文档、可空类型和二维数组展示，以及发送和回读复杂 JSON 示例。其他旧框架和跨 UI Token 的后续方案见 [优化方案](optimization-solutions-2026-12-02.md)。
 
 ## net6 兼容验证（2026-12-03）
 

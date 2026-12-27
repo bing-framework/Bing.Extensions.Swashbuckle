@@ -13,6 +13,32 @@ namespace Bing.Extensions.Swashbuckle.Tests;
 
 public class RouteConfigurationRegressionTests
 {
+    [Theory]
+    [InlineData("", "catalog/billing", "Billing", true)]
+    [InlineData("tenant/docs", "../../catalog/billing", "Unknown", false)]
+    public async Task Aggregation_preserves_automatic_documents_and_honors_default_group(
+        string prefix, string expectedPath, string preferred, bool billingFirst)
+    {
+        using var host = Start(prefix, false, configure: options =>
+        {
+            options.AddAggregatedDocument("Billing", "/catalog/billing");
+            options.DefaultDocumentName = preferred;
+        });
+        using var client = host.GetTestClient();
+        var js = await client.GetStringAsync((prefix.Length == 0 ? "" : "/" + prefix) + "/index.js");
+        Assert.Contains(expectedPath, js);
+        Assert.Contains("v1/swagger.json", js);
+        Assert.Equal(billingFirst, js.IndexOf(expectedPath, StringComparison.Ordinal) <
+            js.IndexOf("v1/swagger.json", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("https://upstream.example/spec")]
+    [InlineData("//upstream.example/spec")]
+    [InlineData("/catalog/billing?lang=en")]
+    public void Aggregate_entry_requires_a_local_document_path(string path)
+        => Assert.Throws<ArgumentException>(() => new SwaggerExOptions().AddAggregatedDocument("Billing", path));
+
     [Fact]
     public async Task Root_index_script_is_protected()
     {

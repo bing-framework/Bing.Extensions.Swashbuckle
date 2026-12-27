@@ -106,6 +106,7 @@
   }
 
   add('Swagger UI', data.swaggerUi);
+  add('Scalar', data.scalar);
   if (data.logout) addAuthorizationHelp();
   add('退出文档', data.logout);
   if (!nav.firstChild) return;

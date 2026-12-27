@@ -1,0 +1,20 @@
+<Project>
+  <Import Project="../../version.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <Authors>Bing Framework</Authors>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(AssetFile)" Condition="'$(AssetFile)' != ''" Pack="true" PackagePath="tools/BingUI/$(AssetFolder)/$(AssetName)" />
+    <None Update="LICENSE.txt" Pack="true" PackagePath="tools/BingUI/$(AssetFolder)/" />
+    <None Include="../Shared/UIAssets.targets" Pack="true" PackagePath="buildTransitive/$(MSBuildProjectName).targets" />
+    <None Include="../../docs/ui-assets.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
+  <Target Name="VerifyOfficialUIAsset" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(AssetFile)')" Text="Missing $(AssetFolder) asset. See docs/ui-assets.md." />
+    <VerifyFileHash File="$(AssetFile)" Hash="$(AssetHash)" Algorithm="SHA256" />
+  </Target>
+</Project>

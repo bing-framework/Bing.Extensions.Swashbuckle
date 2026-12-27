@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Optional offline Scalar 1.86.1 resources for Bing.Extensions.Swashbuckle.Scalar.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <AssetFolder>Scalar</AssetFolder>
+    <AssetFile>$(BING_SCALAR_SCRIPT)</AssetFile>
+    <AssetName>standalone.js</AssetName>
+    <AssetHash>7C604FF1531D8111DDB2A8886BF980F81DEDD9AB6D485B83D2C4D0198D9CE9CE</AssetHash>
+  </PropertyGroup>
+  <Import Project="../Shared/UIAssets.props" />
+  <ItemGroup>
+    <None Include="../../eng/scalar/node_modules/@scalar/api-reference/THIRD_PARTY_NOTICES" Pack="true" PackagePath="tools/BingUI/Scalar/" />
+  </ItemGroup>
+</Project>
