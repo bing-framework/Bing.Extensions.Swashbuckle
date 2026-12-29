@@ -1,19 +1,21 @@
 # 升级与部署指南
 
-## 1.6.0-rc.1 候选版本
+## 1.6.0 升级准备
 
-从 1.5.4 升级时，先更新核心包，再按需安装同版本的 FluentValidation、Scalar、Knife4j 或 Aggregation。已有 Swagger UI 和显式文件路径可继续使用。改用无参 UseKnife4j 或 UseScalar 时，在启动项目加装同版本的对应 .Assets 包，保留发布目录中的 BingUI 文件夹。参见[候选包兼容矩阵](release-notes-1.6.0-rc.1.md#选择安装内容)和[版本变更记录](../CHANGELOG.md)。
+从 1.5.4 升级时，先更新核心包，再按需安装同版本的 FluentValidation、Scalar、Knife4j 或 Aggregation。已有 Swagger UI 和显式文件路径可继续使用。改用无参 UseKnife4j 或 UseScalar 时，在启动项目加装同版本的对应 .Assets 包，保留发布目录中的 BingUI 文件夹。参见[1.6.0 兼容矩阵](release-notes-1.6.0.md#选择安装内容)和[版本变更记录](../CHANGELOG.md)。
 
 ## 从 1.5.4 升级的检查清单
 
 ### 升级前
 
+- [ ] 确认 Swagger UI 使用的 jQuery 来源。NuGet.org 上的 1.5.4 核心包在四个框架中均嵌入 jQuery 3.3.1，属于 [CVE-2019-11358](https://github.com/advisories/GHSA-6c3j-c64m-qhgq) 的受影响版本。另行托管的脚本需单独更新。
 - [ ] 保留旧部署产物、依赖锁定文件、配置和正在使用的生成客户端。导出各分组和版本的现网文档，记录业务方确认的对照版本。
 - [ ] 检查直接引用的 Swashbuckle、OpenAPI 和 Versioning 包。先在原目标框架重新编译自定义过滤器，再决定是否迁移到 net10.0。
 - [ ] 盘点依赖旧 Cookie、GET 退出、共享 Token 或隐式安全方案的集成。确认切换时用户可重新登录和授权。
 
 ### 升级后
 
+- [ ] 在浏览器网络面板检查 Swagger UI 加载的脚本。内置资源 `jquery-3.7.1.min.js` 和兼容别名 `jquery-3.3.1.min.js` 都应返回以 `/*! jQuery v3.7.1` 开头的相同内容。若仍返回旧版，请核对部署的核心程序集，并刷新代理或 CDN 中对应资源的缓存。
 - [ ] 启动应用，逐组读取文档。核对路径、HTTP 方法、`operationId`、枚举值、上传字段、授权和响应模型。检查 v1 的弃用标记未出现在仍受支持的 v2 操作上。
 - [ ] 分别验证匿名访问、登录、授权不足和退出。使用独立账号时，确认退出后旧 Cookie 访问文档返回 401。宿主模式通过宿主的退出流程验证。
 - [ ] 如果生成客户端，在独立目录重新生成并编译，验证上传、多态响应及非成功响应。MSBuild 接入项目按[接入清单](msbuild.md)同步脚本与模板。
@@ -156,7 +158,7 @@ builder.Services.AddSwaggerEx(options => options.EnableApiVersion = true);
   <TargetFrameworks>net6.0;net9.0;net10.0</TargetFrameworks>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="Bing.Extensions.Swashbuckle" Version="1.6.0-rc.1" />
+  <PackageReference Include="Bing.Extensions.Swashbuckle" Version="1.6.0" />
   <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6"
                     Condition="'$(TargetFramework)' == 'net9.0'" />
 </ItemGroup>

@@ -1,19 +1,23 @@
 # 当前功能状态与 TODO
 
-### 第十阶段 · 发布候选准备
+### 第十阶段 · 发布验收
+
+以下记录按提交区分候选验收与正式发布。后续章节保留各阶段执行时的状态。
 
 - [x] 10.1 清点已跟踪和未跟踪的交付文件，按相对路径、状态和 SHA-256 建立本地清单。新增文件必须一并进入未来候选提交。
-- [x] 10.2 [干净源码复现](clean-checkout.md)于 2026-12-27 在 Windows 仓库外副本通过。修正 PowerShell 切换目录后导出和 SDK 相对路径偏移。空缓存还原、Release 构建、解决方案 2,051 项（含浏览器，零跳过）、打包 9 项、SDK 24 项及 HTTP 46 项、MSBuild 9 项、原生 OpenAPI 12 项均通过。远程 CI 仍待候选提交。
+- [x] 10.2 [干净源码复现](clean-checkout.md)于 2026-12-27 在 Windows 仓库外副本通过。修正 PowerShell 切换目录后导出和 SDK 相对路径偏移。空缓存还原、Release 构建、解决方案 2,051 项（含浏览器，零跳过）、打包 9 项、SDK 24 项及 HTTP 46 项、MSBuild 9 项、原生 OpenAPI 12 项均通过。
 
-- [x] 10.3 完成 [1.5.4 至候选版本的变更记录](../CHANGELOG.md)、[候选包兼容矩阵与发布说明](release-notes-1.6.0-rc.1.md)及[升级、验收和回滚清单](upgrade-guide.md#从-154-升级的检查清单)。10.2 的源码包未包含本轮文档更新。
-- [ ] 10.4 核对候选文件与远程 CI，包含新增的变更记录和发布说明。
+- [x] 10.3 完成 [1.5.4 至 1.6.0 的变更记录](../CHANGELOG.md)、[1.6.0 兼容矩阵与发布说明](release-notes-1.6.0.md)及[升级、验收和回滚清单](upgrade-guide.md#从-154-升级的检查清单)。10.2 的源码包未包含本轮文档更新。
+- [x] 10.4 候选提交 `27a9332` 的四项远程 CI 均通过，见[主构建与打包](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/52491997399)、[可选模块](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/52491997623)、[FluentValidation](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/52491997465) 和 [SDK](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/52491997494)。
 - [x] 10.5 生成正式候选包及校验清单。UI-15～18 更新后覆盖 7 个主包和 5 个符号包，独立缓存消费验证通过。远程结果单独按 10.4 跟踪。
-- [ ] 10.6 复核发布条件，历史契约基线保持未批准。
+- [x] 10.6 已复核候选包与 [Dependabot #5](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/security/dependabot/5) 的关系。默认分支 `master` 在 `5885940` 使用 jQuery 3.3.1，位于 [CVE-2019-11358](https://github.com/advisories/GHSA-6c3j-c64m-qhgq) 的受影响范围。候选 `27a9332` 七个框架的核心程序集均嵌入 3.7.1。旧文件名仅为兼容别名，六个可运行框架的消费测试均验证了返回版本。候选包不受此条告警影响。
+- [x] 1.6.0 已采用无预发布后缀的版本号，安装示例和七个包的版本保持一致。[RC 说明](release-notes-1.6.0-rc.1.md)保留用于历史核对。
+- [ ] 正式版本须按新提交验收。默认分支更新后另行核对 #5 的关闭状态。Git 标签与 NuGet 发布仍需单独授权。历史契约基线保持未批准。
 
 ### 第九阶段 TODO
 
 - [x] 09.1–09.5 [整体功能收尾验收](phase-09-acceptance.md)已完成。2026-12-27 本地复核 F01–F13、公开入口、示例、多框架回归和五包独立消费。修正两处测试问题，补充 [TypeScript 错误处理迁移](upgrade-guide.md#重新生成客户端后的错误处理)。
-- [ ] 当前工作区尚无对应远程 CI。历史契约基线保持未批准，部署验收和业务决策见[剩余事项](phase-09-acceptance.md#剩余事项)。下文各阶段的数字对应各自的验收时间。
+- [ ] 部署验收和业务决策见[剩余事项](phase-09-acceptance.md#剩余事项)。下文各阶段的数字对应各自的验收时间。
 
 ### 第八阶段 TODO
 
@@ -73,7 +77,7 @@
 - [x] [在线与离线对照](document-delivery.md#同一候选的在线与离线检查)覆盖 OpenAPI 3、Swagger 2 各 6 份。12 份在线文档通过 Spectral。
 - [x] MVC 历史示例的 45 份在线文档通过 Spectral。首次检查的 104 条诊断已消除，保留原规则。修正了操作命名、请求头默认值、示例响应头类型和 Swagger 2 文件集合描述。
 - [x] verify.yml 的 contracts 和 mvc-samples 作业已接入检查与报告。工作流 YAML 解析通过。本地核心项目 1536/1536、MVC 7/7、契约及导出 35/35。日志在本地 artifacts/phase1-*.log。
-- [ ] 当前工作区尚无对应的远程 CI 结果。正式历史基线保持未批准。
+- [ ] 正式历史基线保持未批准。候选 CI 结果见 10.4。
 
 ## 2026-12-26 交叉复核
 

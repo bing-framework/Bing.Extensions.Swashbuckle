@@ -1,6 +1,6 @@
 # Bing.Extensions.Swashbuckle
 
-[1.6.0-rc.1 候选发布说明](docs/release-notes-1.6.0-rc.1.md) · [版本变更记录](CHANGELOG.md) · [从 1.5.4 升级](docs/upgrade-guide.md#从-154-升级的检查清单)
+[1.6.0 发布说明（待发布）](docs/release-notes-1.6.0.md) · [版本变更记录](CHANGELOG.md) · [从 1.5.4 升级](docs/upgrade-guide.md#从-154-升级的检查清单)
 
 [OpenAPI 3.1 兼容性矩阵](docs/native-openapi31.md) · 查看独立 .NET 10 示例、聚合、离线渲染及 SDK 的支持边界。
 

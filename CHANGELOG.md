@@ -1,9 +1,10 @@
 # 版本变更记录
 
-## 1.6.0-rc.1（候选，尚未发布）
+## 1.6.0（尚未发布）
 
-对照版本为 Git 标签 `v1.5.4`（`5885940`）。本节包含当前候选工作区的变化。[发布说明](docs/release-notes-1.6.0-rc.1.md)列出安装方式、升级决策和验收范围。
+对照版本为 Git 标签 `v1.5.4`（`5885940`）。[发布说明](docs/release-notes-1.6.0.md)列出安装方式、升级决策和验收范围。
 
+- 核心包嵌入的 jQuery 从 3.3.1 升至 3.7.1，已超出 [CVE-2019-11358](https://github.com/advisories/GHSA-6c3j-c64m-qhgq) 的受影响版本范围。旧文件名继续返回新版脚本。使用代理缓存或自托管脚本的项目请按[升级清单](docs/upgrade-guide.md#从-154-升级的检查清单)核对实际响应。
 - .NET 8、9、10 可选用 FluentValidation 11 或 12。默认验证器查找会跳过带键注册。
 - Knife4j、Scalar 与 Aggregation 新增 net8.0、net9.0 程序集。三个 UI 可共用本地文档及聚合分组，沿用现有授权和 CSP 配置。
 - `DotNetCore.SourceLink.Environment` 仅供库自身构建使用，消费项目不再自动引入该包及其构建设置。

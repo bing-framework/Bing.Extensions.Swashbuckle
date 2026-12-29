@@ -4,7 +4,7 @@
     <VersionMinor>6</VersionMinor>
     <VersionPatch>0</VersionPatch>
     <VersionPrefix>$(VersionMajor).$(VersionMinor).$(VersionPatch)</VersionPrefix>
-    <VersionSuffix>rc.1</VersionSuffix>
+    <VersionSuffix></VersionSuffix>
     <Version>$(VersionPrefix)</Version>
     <Version Condition="'$(VersionSuffix)' != ''">$(VersionPrefix)-$(VersionSuffix)</Version>
     <PackageReleaseNotes>新增 .NET 10 支持、文档导出、枚举与授权契约改进。FluentValidation、Scalar、Knife4j 和聚合功能按需安装。</PackageReleaseNotes>
