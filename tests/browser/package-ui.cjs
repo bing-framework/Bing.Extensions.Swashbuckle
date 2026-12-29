@@ -1,6 +1,6 @@
 'use strict';
 const { chromium } = require('playwright');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const assert = require('node:assert/strict');
 
@@ -30,6 +30,11 @@ async function verify(browser, ui) {
     const inventory = ui === 'scalar'
       ? page.waitForResponse(r => r.url().endsWith('/tenant/openapi/v2.json')) : null;
     const entry = await page.goto(url);
+    if (ui.startsWith('combined')) {
+      const viewport = page.locator('meta[name="viewport"]');
+      assert.equal(await viewport.count(), 1, 'Swagger UI must set exactly one mobile viewport');
+      assert.match(await viewport.getAttribute('content'), /width=device-width/);
+    }
     if (ui === 'combined-hash' || ui === 'combined-nonce') assert.ok(entry.headers()['content-security-policy']);
     if (ui === 'combined-assets') await assets(page, base);
     else if (ui.startsWith('combined')) await combined(page, base);
@@ -52,6 +57,11 @@ async function verify(browser, ui) {
       assert.equal(denied.status(), 302);
     }
     assert.deepEqual(errors, []);
+    if (ui === 'combined') {
+      // 复用已发布到隔离目录的宿主，视觉测试使用独立浏览器会话。
+      execFileSync(process.execPath, [require.resolve('./ui-visual.cjs'), base], { stdio: 'inherit' });
+      console.log('PACKAGE_VISUAL_PASS');
+    }
     console.log('PACKAGE_UI_PASS ' + ui);
   } finally {
     host.kill();

@@ -1,4 +1,24 @@
+@media (max-width: 360px) {
+  /* 三套界面共用导航时，为窄屏上的四个入口留出空间。 */
+  body > nav:has(> a[href*="knife4j"]):has(> .authorization-help-trigger) > :is(a, button) {
+    padding-inline: 4px;
+  }
+}
+
 @media (max-width: 480px) {
+  /* 服务器与路径分行，避免首次打开调试窗口时只看到路径前缀。 */
+  .scalar-container.scalar-client--open .address-bar-bg-states:has([data-testid="code-input-disabled"]) {
+    height: auto;
+    align-items: center;
+  }
+
+  .scalar-container.scalar-client--open .address-bar-bg-states .scroll-timeline-x:has([data-testid="code-input-disabled"]) {
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    gap: 4px;
+  }
+
   /* 只读值允许换行并增高单元格，避免被右侧信息按钮遮挡。 */
   .scalar-container.scalar-client--open td:has(> [data-testid="code-input-lite-disabled"]) {
     max-height: none;

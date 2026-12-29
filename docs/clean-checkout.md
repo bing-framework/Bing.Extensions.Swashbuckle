@@ -65,6 +65,8 @@ foreach ($tfm in 'net8.0','net9.0','net10.0') {
 }
 ```
 
+`-BrowserUI` 在三套 UI 共存的宿主上自动运行 [移动布局测试](../tests/browser/ui-visual.cjs)。检查本次消费目录的 `browser-ui.log`，其中应有 `PACKAGE_VISUAL_PASS` 和六条 `PACKAGE_UI_PASS`。任一断言失败都会使消费验证失败。
+
 ## 验证独立工具链
 
 ```powershell

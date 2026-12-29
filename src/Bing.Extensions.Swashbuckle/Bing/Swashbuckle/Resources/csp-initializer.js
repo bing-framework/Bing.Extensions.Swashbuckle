@@ -56,6 +56,28 @@
     }
 
     window.addEventListener('load', function () {
+        if (typeof SwaggerUIStandalonePreset !== 'undefined') return initialize();
+
+        // 保留宿主配置的资源地址和 CSP nonce，仅在首次加载失败时重试一次。
+        var original = document.getElementById('bing-swagger-preset');
+        var retry = document.createElement('script');
+        retry.src = original.src;
+        if (original.nonce) retry.nonce = original.nonce;
+        retry.onload = function () {
+            if (typeof SwaggerUIStandalonePreset !== 'undefined') initialize();
+            else showLoadError();
+        };
+        retry.onerror = showLoadError;
+        document.head.appendChild(retry);
+    });
+
+    function showLoadError() {
+        var container = document.getElementById('swagger-ui');
+        container.setAttribute('role', 'alert');
+        container.textContent = 'Swagger UI 预设脚本加载失败，请刷新页面重试。';
+    }
+
+    function initialize() {
         var carrier = document.getElementById('bing-swagger-config');
         var data = JSON.parse(carrier.textContent);
         carrier.remove();
@@ -85,5 +107,5 @@
         ui.initOAuth(data.oauth);
         configureLogout(config);
         window.ui = ui;
-    });
+    }
 }());

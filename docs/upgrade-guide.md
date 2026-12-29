@@ -1,6 +1,8 @@
 # 升级与部署指南
 
-## 1.6.0 升级准备
+## 1.6.1 升级准备
+
+参见 [1.6.1 发布说明](release-notes-1.6.1.md)。使用本地候选包时统一升级各模块，清除代理缓存的旧页面和脚本。正式发布前请使用本地包源验证。
 
 从 1.5.4 升级时，先更新核心包，再按需安装同版本的 FluentValidation、Scalar、Knife4j 或 Aggregation。已有 Swagger UI 和显式文件路径可继续使用。改用无参 UseKnife4j 或 UseScalar 时，在启动项目加装同版本的对应 .Assets 包，保留发布目录中的 BingUI 文件夹。参见[1.6.0 兼容矩阵](release-notes-1.6.0.md#选择安装内容)和[版本变更记录](../CHANGELOG.md)。
 
@@ -158,7 +160,7 @@ builder.Services.AddSwaggerEx(options => options.EnableApiVersion = true);
   <TargetFrameworks>net6.0;net9.0;net10.0</TargetFrameworks>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="Bing.Extensions.Swashbuckle" Version="1.6.0" />
+  <PackageReference Include="Bing.Extensions.Swashbuckle" Version="1.6.1" />
   <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6"
                     Condition="'$(TargetFramework)' == 'net9.0'" />
 </ItemGroup>

@@ -7,14 +7,16 @@
     <meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
     <style>
         body {
-            background-color: #04bfb4;
+            --login-accent: #009e95;
+            background-color: var(--login-accent);
             color: #fff;
             font-size: 14px;
             font-family: "微软雅黑"
         }
 
-        button, input {
-            outline: 0
+        button:focus-visible, input:focus-visible {
+            outline: 2px solid #145da5;
+            outline-offset: 2px
         }
 
         .container {
@@ -52,7 +54,7 @@
             width: 100px;
             border: none;
             border-radius: 3px;
-            background: #409eff;
+            background: #1874cd;
             color: #fff;
             font-size: 15px;
             line-height: 40px;
@@ -63,7 +65,7 @@
             margin: 5px;
             padding-left: 5px;
             width: 100%;
-            border: 1px solid #04bfb4;
+            border: 1px solid var(--login-accent);
             border-radius: 3px;
             background: 0 0;
             color: #1e1e1e;

@@ -155,7 +155,24 @@ async function checkTextEnd(locator, label, horizontal = false) {
       page.locator('button[type="submit"]').click()
     ]);
 
-    const documentLoaded = page.waitForResponse(response => response.url() === openApiUrl);
+    if (mode === 'Nonce') {
+      // 正常登录先独立验收，再模拟一次预设脚本中断，避免掩盖首次加载异常。
+      await page.locator('#swagger-ui .swagger-ui').first().waitFor();
+      const preset = base + '/swagger-ui-standalone-preset.js';
+      await page.route(preset, route => route.abort('failed'), { times: 1 });
+      await page.reload();
+      await page.waitForFunction(() => !!window.ui, null, { timeout: 5000 });
+      await page.locator('#swagger-ui .swagger-ui').first().waitFor();
+      let attempts = 0;
+      await page.route(preset, route => { attempts++; return route.abort('failed'); });
+      await page.reload();
+      await page.getByRole('alert').filter({ hasText: 'Swagger UI' }).waitFor({ timeout: 5000 });
+      assert.equal(attempts, 2, 'A persistent failure must stop after one retry');
+      await page.unroute(preset);
+    }
+
+    const documentLoaded = page.waitForResponse(response =>
+      response.url() === openApiUrl && page.url() === scalarUrl);
     const scalarResponse = await page.goto(scalarUrl);
     const documentResponse = await documentLoaded;
     assert.equal(documentResponse.status(), 200, 'OpenAPI document must return HTTP 200: ' + openApiUrl);
@@ -281,7 +298,7 @@ async function checkTextEnd(locator, label, horizontal = false) {
     await assertNoHorizontalOverflow(page, 'Mobile debug dialog');
     await page.screenshot({ path: path.join(out, 'mobile.png'), fullPage: false });
 
-    const pathState = await checkTextEnd(pathEditor, 'Mobile debug path', true);
+    const pathState = await checkTextEnd(pathEditor, 'Mobile debug path');
     const acceptValue = client.getByTestId('code-input-lite-disabled').getByText(/application\/json/);
     const overlap = await acceptValue.evaluate(el => {
       const info = el.closest('td').querySelector('button[aria-label="More Information"]');

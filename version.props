@@ -2,11 +2,11 @@
   <PropertyGroup>
     <VersionMajor>1</VersionMajor>
     <VersionMinor>6</VersionMinor>
-    <VersionPatch>0</VersionPatch>
+    <VersionPatch>1</VersionPatch>
     <VersionPrefix>$(VersionMajor).$(VersionMinor).$(VersionPatch)</VersionPrefix>
     <VersionSuffix></VersionSuffix>
     <Version>$(VersionPrefix)</Version>
     <Version Condition="'$(VersionSuffix)' != ''">$(VersionPrefix)-$(VersionSuffix)</Version>
-    <PackageReleaseNotes>新增 .NET 10 支持、文档导出、枚举与授权契约改进。FluentValidation、Scalar、Knife4j 和聚合功能按需安装。</PackageReleaseNotes>
+    <PackageReleaseNotes>修复 Swagger UI 在 CSP 下预设脚本加载失败的问题，改善移动端文档、登录、Scalar 调试和 Knife4j 导航体验。</PackageReleaseNotes>
   </PropertyGroup>
 </Project>

@@ -388,6 +388,15 @@ async function assertSingleLine(locator, label) {
 
     // 文档页可滚动到表尾，最后一张表可见。
     const documentScroller = page.locator('.knife4j-body-content:has(.document)').first();
+    const table = activeDocument.locator('.ant-table-body').first();
+    const scrollHint = await table.evaluate(el => {
+      el.scrollLeft = el.scrollWidth;
+      const atEnd = el.scrollLeft > 0 && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+      el.scrollLeft = 0;
+      return { atEnd, hint: getComputedStyle(el, '::before').content };
+    });
+    assert.ok(scrollHint.atEnd, 'Mobile table must scroll to its final column');
+    assert.match(scrollHint.hint, /横向滑动/);
     const scrollMetrics = await documentScroller.evaluate(el => {
       el.scrollTop = el.scrollHeight;
       return { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };

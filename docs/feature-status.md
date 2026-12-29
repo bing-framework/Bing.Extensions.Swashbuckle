@@ -12,7 +12,8 @@
 - [x] 10.5 生成正式候选包及校验清单。UI-15～18 更新后覆盖 7 个主包和 5 个符号包，独立缓存消费验证通过。远程结果单独按 10.4 跟踪。
 - [x] 10.6 已复核候选包与 [Dependabot #5](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/security/dependabot/5) 的关系。默认分支 `master` 在 `5885940` 使用 jQuery 3.3.1，位于 [CVE-2019-11358](https://github.com/advisories/GHSA-6c3j-c64m-qhgq) 的受影响范围。候选 `27a9332` 七个框架的核心程序集均嵌入 3.7.1。旧文件名仅为兼容别名，六个可运行框架的消费测试均验证了返回版本。候选包不受此条告警影响。
 - [x] 1.6.0 已采用无预发布后缀的版本号，安装示例和七个包的版本保持一致。[RC 说明](release-notes-1.6.0-rc.1.md)保留用于历史核对。
-- [ ] 正式版本须按新提交验收。默认分支更新后另行核对 #5 的关闭状态。Git 标签与 NuGet 发布仍需单独授权。历史契约基线保持未批准。
+- [x] `master` 快进至 `59377be` 后，Dependabot #5 已标记为修复。`v1.6.0` 标签指向同一提交，[标签可选模块测试](https://github.com/bing-framework/Bing.Extensions.Swashbuckle/actions/runs/52527760488)在 .NET 5 的 Nonce 场景失败。
+- [ ] [1.6.1 修复候选](release-notes-1.6.1.md)须按新提交验收。合并、打标签与 NuGet 发布仍需单独授权。历史契约基线保持未批准。
 
 ### 第九阶段 TODO
 

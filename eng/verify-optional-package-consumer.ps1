@@ -129,7 +129,7 @@ try {
         os=[Runtime.InteropServices.RuntimeInformation]::OSDescription; powershell=$PSVersionTable.PSVersion.ToString()
         framework=$Framework; packageVersion=$PackageVersion; feed=$feed; isolatedCache=$cache
         sourceMapping='Bing.Extensions.Swashbuckle* -> local-candidate; * -> nuget.org'
-        scopeFiles=@(@('eng/verify-optional-package-consumer.ps1', '.github/workflows/optional-modules.yml', 'tests/browser/package-ui.cjs') + @(
+        scopeFiles=@(@('eng/verify-optional-package-consumer.ps1', '.github/workflows/optional-modules.yml', 'tests/browser/package-ui.cjs', 'tests/browser/ui-visual.cjs') + @(
             Get-ChildItem -LiteralPath (Join-Path $repo 'tests/OptionalModules.PackageConsumer') -File | ForEach-Object { [IO.Path]::GetRelativePath($repo, $_.FullName) }
         ) | ForEach-Object { [ordered]@{ path=$_; sha256=(File-Hash (Join-Path $repo $_)) } })
     })

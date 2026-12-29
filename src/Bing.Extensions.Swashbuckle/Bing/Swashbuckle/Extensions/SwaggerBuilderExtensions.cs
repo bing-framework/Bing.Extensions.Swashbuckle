@@ -53,7 +53,12 @@ public static class SwaggerBuilderExtensions
                 Swagger2Security.Apply(document, request.Path.Value, security));
         }
         var ui = new SwaggerUIOptions();
+        var defaultIndex = ui.IndexStream;
         options.InitSwaggerUiOptions(ui);
+        // 上游默认模板缺少移动视口。自定义模板、CSP 页面和宿主声明的视口保持原样。
+        if (options.ContentSecurityPolicy == null && ui.IndexStream == defaultIndex &&
+            (ui.HeadContent ?? "").IndexOf("viewport", System.StringComparison.OrdinalIgnoreCase) < 0)
+            ui.HeadContent += "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">";
         ui.RoutePrefix = (ui.RoutePrefix ?? string.Empty).Trim('/');
         context.BuildSwaggerEndpoint(ui, app.ApplicationServices.GetRequiredService<IOptions<SwaggerGenOptions>>().Value);
         // 在自动分组生成后追加本地聚合入口，避免 SwaggerEndpoint 抑制自动发现。

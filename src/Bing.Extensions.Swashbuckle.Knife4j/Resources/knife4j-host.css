@@ -124,6 +124,7 @@
     flex-wrap: wrap;
     align-items: center;
     width: 100% !important;
+    max-width: none;
     height: auto;
     min-height: 0;
     padding: 0;
@@ -221,6 +222,21 @@
     height: 100%;
     min-height: 0;
     overflow: auto;
+  }
+
+  /* 首页的百分比列在收起侧栏后仍会把标签挤成多行。 */
+  .knife4j-host-ready .description .content-line > .ant-col-5 {
+    width: 7.5em;
+  }
+
+  .knife4j-host-ready .description .content-line > .ant-col-19 {
+    width: calc(100% - 7.5em);
+    overflow-wrap: anywhere;
+  }
+
+  .knife4j-host-ready .description .content-line-count > .ant-col {
+    width: auto;
+    margin-right: 8px;
   }
 
   .knife4j-host-ready .ant-layout-footer {
@@ -508,13 +524,32 @@
   }
 }
 
-/* 同时启用三套 UI 时，切换入口和会话操作分两行显示。 */
+/* 三套 UI 共存时，展开侧栏分两列，收起侧栏后每个入口独占一行。 */
+.knife4j-host-ready .ant-layout-sider-collapsed {
+  --knife4j-nav-columns: 1fr;
+  --knife4j-nav-height: 176px;
+}
+
 #knife4j-host-nav:has(a[href*="scalar"]):has(a[href$="logout"]) {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  height: auto;
+  grid-template-columns: var(--knife4j-nav-columns, 1fr 1fr);
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  height: var(--knife4j-nav-height, 75px);
+  flex-basis: var(--knife4j-nav-height, 75px);
   gap: 2px;
 }
+@media (max-width: 480px) {
+  .knife4j-host-ready .knife4j-body-content .ant-table-body:has(> table)::before {
+    content: "横向滑动查看更多列 →";
+    display: block;
+    position: sticky;
+    left: 0;
+    padding: 4px 8px;
+    color: #526373;
+    font-size: 12px;
+  }
+}
 .knife4j-host-ready .ant-layout-sider:has(a[href*="scalar"]):has(a[href$="logout"]) .knife4j-menu {
-  height: calc(100vh - 138px);
+  height: calc(100vh - 64px - var(--knife4j-nav-height, 75px));
 }
