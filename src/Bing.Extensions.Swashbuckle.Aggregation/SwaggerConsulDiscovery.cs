@@ -68,8 +68,17 @@ public static class SwaggerConsulDiscovery
             && values.Contains("true", StringComparer.OrdinalIgnoreCase))
             throw new InvalidOperationException("Consul returned an ACL-filtered service list.");
 
+#if NET9_0_OR_GREATER
         await response.Content.LoadIntoBufferAsync(1024 * 1024, token).ConfigureAwait(false);
         var entries = await response.Content.ReadFromJsonAsync<Entry[]>(token).ConfigureAwait(false);
+#else
+        // .NET 8 的 LoadIntoBufferAsync 不支持取消，复用文档读取的流量上限和取消逻辑。
+        var bytes = await SwaggerDocumentAggregator.ReadBoundedAsync(response.Content, 1024 * 1024, token).ConfigureAwait(false)
+            ?? throw new HttpRequestException("Consul response exceeds 1 MiB.");
+        using var buffered = new ByteArrayContent(bytes);
+        buffered.Headers.ContentType = response.Content.Headers.ContentType;
+        var entries = await buffered.ReadFromJsonAsync<Entry[]>(token).ConfigureAwait(false);
+#endif
         var healthy = new HashSet<(string Host, int Port)>();
         foreach (var entry in entries ?? [])
         {

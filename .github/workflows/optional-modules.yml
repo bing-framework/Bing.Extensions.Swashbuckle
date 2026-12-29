@@ -16,6 +16,8 @@ jobs:
             3.1.x
             5.0.x
             6.0.x
+            8.0.x
+            9.0.x
             10.0.x
       - uses: actions/setup-python@v5
         with:
@@ -32,7 +34,7 @@ jobs:
       - name: Install pinned Scalar UI
         working-directory: eng/scalar
         run: npm ci --ignore-scripts
-      - name: Test Scalar in Chromium on four runtimes
+      - name: Test Scalar in Chromium on six runtimes
         shell: pwsh
         run: |
           $env:BING_SCALAR_BROWSER = (Resolve-Path tests/browser/scalar-compat.cjs).Path
@@ -42,7 +44,7 @@ jobs:
             dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release -p:ScalarLegacyTests=$legacy --logger trx --results-directory $env:BING_SCALAR_EVIDENCE
             if ($LASTEXITCODE -ne 0) { throw "Scalar tests failed (legacy=$legacy)." }
           }
-          foreach ($major in 3, 5, 6, 10) {
+          foreach ($major in 3, 5, 6, 8, 9, 10) {
             foreach ($file in 'result.json', 'Nonce/result.json', 'Hash/result.json') {
               if (!(Test-Path "$env:BING_SCALAR_EVIDENCE/$major.*/$file")) { throw "Missing Scalar browser result for .NET $major ($file)." }
             }
@@ -61,8 +63,10 @@ jobs:
           }
           dotnet test tests/Bing.Extensions.Swashbuckle.Knife4j.Tests -c Release --logger trx --results-directory $env:BING_KNIFE4J_EVIDENCE
           if ($LASTEXITCODE -ne 0) { throw 'Knife4j tests failed.' }
-          foreach ($mode in 'Off', 'Nonce', 'Hash') {
-            if (!(Test-Path "$env:BING_KNIFE4J_EVIDENCE/oas31/$mode/result.json")) { throw "Missing Knife4j 3.1 result for $mode." }
+          foreach ($tfm in 'net8.0','net9.0','net10.0') {
+            foreach ($file in 'Off','Nonce','Hash','oas31/Off','oas31/Nonce','oas31/Hash','named/Hash') {
+              if (!(Test-Path "$env:BING_KNIFE4J_EVIDENCE/$tfm/$file/result.json")) { throw "Missing Knife4j result for $tfm/$file." }
+            }
           }
       - name: Test Aggregation module and browser discovery
         env:
@@ -81,13 +85,16 @@ jobs:
           $env:BING_SCALAR_SCRIPT = (Resolve-Path eng/scalar/node_modules/@scalar/api-reference/dist/browser/standalone.js).Path
           ./eng/pack-candidate.ps1
           ./eng/pack-candidate.ps1 -VerifyOnly
-          ./eng/verify-optional-package-consumer.ps1 -BrowserUI -SkipPack -PackageDirectory artifacts/packages
-      - name: Verify Scalar net6 package consumer
-        shell: pwsh
-        run: ./eng/verify-optional-package-consumer.ps1 -Framework net6.0 -SkipPack -PackageDirectory artifacts/packages
+          ./eng/verify-optional-package-consumer.ps1 -Framework net6.0 -SkipPack -PackageDirectory artifacts/packages
+          foreach ($tfm in 'net8.0','net9.0','net10.0') {
+            ./eng/verify-optional-package-consumer.ps1 -Framework $tfm -BrowserUI -SkipPack -PackageDirectory artifacts/packages
+          }
       - name: Verify aggregation parser process boundaries
         shell: pwsh
-        run: ./eng/verify-aggregation-boundaries.ps1 -OutputDirectory artifacts/aggregation-boundaries
+        run: |
+          foreach ($tfm in 'net8.0','net9.0','net10.0') {
+            ./eng/verify-aggregation-boundaries.ps1 -Framework $tfm -OutputDirectory "artifacts/aggregation-boundaries/$tfm"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

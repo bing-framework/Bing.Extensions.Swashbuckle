@@ -171,6 +171,7 @@ public class MergeTests
     [InlineData("missing")]
     [InlineData("sibling")]
     [InlineData("duplicate")]
+    [InlineData("escapedDuplicate")]
     [InlineData("pathref")]
     [InlineData("oas31")]
     public async Task Refuses_unsupported_or_ambiguous_input_atomically(string fault)
@@ -183,6 +184,7 @@ public class MergeTests
             "missing" => Document.Replace("#/components/schemas/Item", "#/components/schemas/Absent"),
             "sibling" => Document.Replace("\"$ref\":\"#/components/schemas/Item\"", "\"$ref\":\"#/components/schemas/Item\",\"description\":\"ignored?\""),
             "duplicate" => Document.Replace("\"version\":\"1\"", "\"version\":\"1\",\"version\":\"2\""),
+            "escapedDuplicate" => Document[..^1] + ""","x-sample":[{"code":1,"\u0063ode":2}]}""",
             "pathref" => Document.Replace("\"/api/items\":{", "\"/api/items\":{\"$ref\":\"#/paths/~1api~1items\","),
             _ => Document.Replace("3.0.3", "3.1.0")
         };

@@ -14,7 +14,7 @@ internal static class SwaggerCspPage
         if (options == null) return trustedTemplate;
         var styles = Regex.Matches(trustedTemplate, "<style>(.*?)</style>", RegexOptions.Singleline)
             .Cast<Match>().Select(match => match.Groups[1].Value);
-        // Swashbuckle 7.3.2 自带 Swagger UI 的 SVG 标志创建固定 style，无法传入 nonce。
+        // 内置 Swagger UI 的 SVG 标志创建固定 style，无法传入 nonce。
         // 只授权已审计的准确文本；CDN/自定义 bundle 改变样式时须重新验证，不宽泛放行。
         if (page == SwaggerContentSecurityPolicyPage.SwaggerUi)
             styles = styles.Concat(new[] { ".logo_small_svg__cls-2{fill:#fff}.logo_small_svg__cls-3{fill:#85ea2d}" });

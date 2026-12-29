@@ -273,6 +273,11 @@ internal class FixSchemaGenerator : ISchemaGenerator
                || (modelType.IsConstructedGenericType && _generatorOptions.CustomTypeMappings.TryGetValue(modelType.GetGenericTypeDefinition(), out schemaFactory));
     }
 
+    // 9.x 移除了 EnumValues。只绑定一次旧版 getter，保留自定义解析器指定的枚举子集和顺序。
+    private static readonly Func<DataContract, IEnumerable<object>> ReadLegacyEnumValues =
+        (Func<DataContract, IEnumerable<object>>)typeof(DataContract).GetProperty("EnumValues")?.GetMethod
+            .CreateDelegate(typeof(Func<DataContract, IEnumerable<object>>));
+
     private OpenApiSchema CreatePrimitiveSchema(DataContract dataContract)
     {
         var schema = new OpenApiSchema
@@ -281,10 +286,9 @@ internal class FixSchemaGenerator : ISchemaGenerator
             Format = dataContract.DataFormat
         };
 
-        // For backcompat only - EnumValues is obsolete
-        if (dataContract.EnumValues != null)
+        if (ReadLegacyEnumValues?.Invoke(dataContract) is { } values)
         {
-            schema.Enum = dataContract.EnumValues
+            schema.Enum = values
                 .Select(value => JsonSerializer.Serialize(value))
                 .Distinct()
                 .Select(valueAsJson => Bing.Swashbuckle.Internals.LosslessOpenApiJson.CreateAny(valueAsJson))

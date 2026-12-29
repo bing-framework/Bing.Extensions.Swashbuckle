@@ -99,11 +99,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - name: Build five target frameworks
+      - name: Build six adapter target frameworks
         run: dotnet build src/Bing.Extensions.Swashbuckle.FluentValidation/Bing.Extensions.Swashbuckle.FluentValidation.csproj -c Release
       - name: Pack core and optional adapter
         run: |
-          dotnet pack src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -c Release --no-build -o artifacts/fluentvalidation/packages
+          # The adapter build only produces a subset of the core target frameworks.
+          dotnet pack src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -c Release -o artifacts/fluentvalidation/packages
           if ($LASTEXITCODE -ne 0) { throw 'Core pack failed.' }
           dotnet pack src/Bing.Extensions.Swashbuckle.FluentValidation/Bing.Extensions.Swashbuckle.FluentValidation.csproj -c Release --no-build -o artifacts/fluentvalidation/packages
           if ($LASTEXITCODE -ne 0) { throw 'Adapter pack failed.' }
@@ -112,6 +113,8 @@ jobs:
         run: |
           $adapter = Get-ChildItem artifacts/fluentvalidation/packages/Bing.Extensions.Swashbuckle.FluentValidation.*.nupkg | Select-Object -First 1
           $core = Get-ChildItem artifacts/fluentvalidation/packages/Bing.Extensions.Swashbuckle.*.nupkg | Where-Object { $_.Name -notlike 'Bing.Extensions.Swashbuckle.FluentValidation.*' } | Select-Object -First 1
+          python eng/verify-package.py $core.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Core package verification failed.' }
           python eng/verify-fluentvalidation-package.py $adapter.FullName $core.FullName
       - uses: actions/upload-artifact@v4
         with:
@@ -124,13 +127,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - framework: net6.0
+          - runtime: '6.0'
             fv: '11.12.0'
             project: tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests.csproj
-          - framework: net10.0
+          - runtime: '8.0'
             fv: '11.12.0'
             project: tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests.csproj
-          - framework: net10.0
+          - runtime: '8.0'
+            fv: '12.2.0'
+            project: tests/Bing.Extensions.Swashbuckle.FluentValidation12.Tests/Bing.Extensions.Swashbuckle.FluentValidation12.Tests.csproj
+          - runtime: '9.0'
+            fv: '11.12.0'
+            project: tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests.csproj
+          - runtime: '9.0'
+            fv: '12.2.0'
+            project: tests/Bing.Extensions.Swashbuckle.FluentValidation12.Tests/Bing.Extensions.Swashbuckle.FluentValidation12.Tests.csproj
+          - runtime: '10.0'
+            fv: '11.12.0'
+            project: tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests/Bing.Extensions.Swashbuckle.FluentValidation.Tests.csproj
+          - runtime: '10.0'
             fv: '12.2.0'
             project: tests/Bing.Extensions.Swashbuckle.FluentValidation12.Tests/Bing.Extensions.Swashbuckle.FluentValidation12.Tests.csproj
     steps:
@@ -138,14 +153,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            6.0.x
+            ${{ matrix.runtime }}.x
             10.0.x
-      - name: Run adapter tests (${{ matrix.framework }}, FV ${{ matrix.fv }})
-        run: dotnet test ${{ matrix.project }} -c Release -f ${{ matrix.framework }} --logger trx --results-directory artifacts/fluentvalidation/tests
+      - name: Run adapter tests (net${{ matrix.runtime }}, FV ${{ matrix.fv }})
+        run: dotnet test ${{ matrix.project }} -c Release -f net${{ matrix.runtime }} --logger trx --results-directory artifacts/fluentvalidation/tests
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fluentvalidation-tests-${{ matrix.framework }}-fv-${{ matrix.fv }}
+          name: fluentvalidation-tests-net${{ matrix.runtime }}-fv-${{ matrix.fv }}
           path: artifacts/fluentvalidation/tests
 
   adapter-audit:
@@ -179,18 +194,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - framework: net6.0
+          - runtime: '6.0'
             fv: '11.12.0'
-          - framework: net10.0
+          - runtime: '8.0'
             fv: '11.12.0'
-          - framework: net10.0
+          - runtime: '8.0'
+            fv: '12.2.0'
+          - runtime: '9.0'
+            fv: '11.12.0'
+          - runtime: '9.0'
+            fv: '12.2.0'
+          - runtime: '10.0'
+            fv: '11.12.0'
+          - runtime: '10.0'
             fv: '12.2.0'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            6.0.x
+            ${{ matrix.runtime }}.x
             10.0.x
       - uses: actions/download-artifact@v4
         with:
@@ -198,12 +221,12 @@ jobs:
           path: artifacts/fluentvalidation/packages
       - name: Build and run modern package consumer
         shell: pwsh
-        run: ./eng/verify-fluentvalidation-consumer.ps1 -Framework ${{ matrix.framework }} -FluentValidationVersion ${{ matrix.fv }}
+        run: ./eng/verify-fluentvalidation-consumer.ps1 -Framework net${{ matrix.runtime }} -FluentValidationVersion ${{ matrix.fv }}
       - name: Report modern runtime result
         if: always()
         shell: pwsh
         run: |
-          "Modern consumer: ${{ matrix.framework }} / FV ${{ matrix.fv }} / ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Modern consumer: net${{ matrix.runtime }} / FV ${{ matrix.fv }} / ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
 
   consumer-netstandard:
     needs: adapter-build-pack

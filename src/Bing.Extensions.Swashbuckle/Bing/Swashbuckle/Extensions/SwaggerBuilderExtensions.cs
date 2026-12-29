@@ -38,7 +38,11 @@ public static class SwaggerBuilderExtensions
         var options = context.ExOptions;
         var swagger = new SwaggerOptions();
         options.InitSwaggerOptions(swagger);
+#if NET8_0_OR_GREATER
+        if (swagger.OpenApiVersion == Microsoft.OpenApi.OpenApiSpecVersion.OpenApi2_0)
+#else
         if (swagger.SerializeAsV2)
+#endif
         {
             var logs = app.ApplicationServices.GetRequiredService<ILoggerFactory>();
             var examples = logs.CreateLogger("Bing.Swashbuckle.Examples");

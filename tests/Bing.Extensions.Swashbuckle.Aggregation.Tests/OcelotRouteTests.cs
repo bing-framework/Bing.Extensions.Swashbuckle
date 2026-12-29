@@ -8,6 +8,17 @@ namespace Bing.Extensions.Swashbuckle.Aggregation.Tests;
 public class OcelotRouteTests
 {
     [Fact]
+    public void Camel_case_gateway_configuration_uses_web_defaults()
+    {
+        using var config = JsonDocument.Parse("""
+            {"routes":[{"serviceName":"orders","upstreamPathTemplate":"/shop/{rest}","downstreamPathTemplate":"/api/{rest}"}]}
+            """);
+        var options = new SwaggerMergeOptions();
+        options.AddOcelotRoutes(config.RootElement);
+        Assert.Equal("/shop", options.Services["orders"].PathPrefix);
+    }
+
+    [Fact]
     public void Routes_use_explicit_keys_and_map_downstream_paths_to_upstream_prefixes()
     {
         using var config = JsonDocument.Parse("""

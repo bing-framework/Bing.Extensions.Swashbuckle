@@ -46,6 +46,15 @@ public static class PackageSmoke
             };
         });
         using var provider = services.BuildServiceProvider();
+        var schemas = new SchemaRepository();
+        var day = provider.GetRequiredService<ISchemaGenerator>().GenerateSchema(typeof(DayOfWeek), schemas);
+        if (day.Reference != null) day = schemas.Schemas[day.Reference.Id];
+        if (day.Enum.Count != 7) throw new Exception("Enum values were lost during schema generation");
+        var version = typeof(ISchemaGenerator).Assembly.GetName().Version.ToString(3);
+        var requested = Environment.GetEnvironmentVariable("TestSwashbuckleVersion");
+        if (!string.IsNullOrEmpty(requested) && version != requested)
+            throw new Exception($"Expected SwaggerGen {requested}, loaded {version}");
+        Console.WriteLine("SwaggerGen " + version);
         var first = provider.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
         first.Info.Title = "modified";
         var second = await provider.GetRequiredService<IAsyncSwaggerProvider>().GetSwaggerAsync("v1");

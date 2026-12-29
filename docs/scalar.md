@@ -1,6 +1,6 @@
 # 可选 Scalar 文档界面
 
-`Bing.Extensions.Swashbuckle.Scalar` 支持 netcoreapp3.1、net5.0、net6.0 和 net10.0。四个目标共用实现，复用核心的文档、授权和路径配置。Swagger UI 保留原入口。
+`Bing.Extensions.Swashbuckle.Scalar` 支持 netcoreapp3.1、net5.0、net6.0、net8.0、net9.0 和 net10.0。NuGet 按项目目标框架选择匹配的适配器和核心程序集。各目标复用核心的文档、授权和路径配置，保留原 Swagger UI 入口。
 
 也可安装[可选静态资源包](ui-assets.md)，省去手动部署文件和传入路径的步骤。下文保留自行准备资源的接入方式。
 
@@ -50,13 +50,13 @@ Scalar 使用 Swagger UI 最终的本地文档名称和顺序。手动配置 Swa
 - 内置文档登录启用时，导航提供“授权说明”。文档登录只授予文档访问权限，使用 Test Request 调用受保护的业务接口时仍需业务凭据。说明窗口不读取或同步 Token。
 - 默认页面保留内联初始化脚本；设置 `ContentSecurityPolicy` 后改用外部脚本与安全配置载体。Scalar 1.86.1 的动态样式仍要求宿主显式配置页级例外，见 [CSP 接入与兼容矩阵](content-security-policy.md)。
 
-四个目标均覆盖根路径、PathBase、最终前缀、文档地址、资源保护及非法地址。Chromium 使用 Scalar 1.86.1 在每个目标上分别验证关闭 CSP、Nonce 和 Hash 三种配置。每组都覆盖登录、授权说明、桌面搜索入口、390 像素宽度下的搜索与结果跳转、调试、退出及外部请求检查。
+六个目标均覆盖根路径、PathBase、最终前缀、文档地址、资源保护及非法地址。Chromium 使用 Scalar 1.86.1 在每个目标上分别验证关闭 CSP、Nonce 和 Hash 三种配置。每组都覆盖登录、授权说明、桌面搜索入口、390 像素宽度下的搜索与结果跳转、调试、退出及外部请求检查。
 
 宽度不超过 480 像素时，内嵌资源 `scalar-mobile.css` 允许只读请求头换行并为信息按钮留出空间。移动端使用 390 × 844 视口，检查请求路径和 `accept` 值的末尾可见且文字不遮挡按钮，发送请求并检查全部 80 条记录，滚到 `order-80` 核对可见性。桌面端使用 1440 × 900 视口，将浏览器系统颜色偏好设为深色后重新加载并调试。对应截图为 `mobile.png`、`mobile-response-end.png` 和 `desktop.png`。
 
 启用 CSP 的两组测试使用[文档中的 Scalar 页面样式例外](content-security-policy.md)，保留外部初始化脚本。该例外需要宿主显式配置。结果保存在各运行时目录的 `result.json`、`Nonce/result.json` 和 `Hash/result.json`。
 
-默认测试 net6 和 net10。安装对应 ASP.NET Core 运行时后，使用 `-p:ScalarLegacyTests=true` 测试 netcoreapp3.1 和 net5，避免日常开发依赖旧运行时。旧目标使用支持它们的 xUnit 适配器。以下命令假定已按上文安装 Scalar，在 `tests/browser` 执行过 `npm ci` 和 `npx playwright install chromium`。
+默认测试 net6、net8、net9 和 net10。安装对应 ASP.NET Core 运行时后，使用 `-p:ScalarLegacyTests=true` 测试 netcoreapp3.1 和 net5，避免日常开发依赖旧运行时。旧目标使用支持它们的 xUnit 适配器。以下命令假定已按上文安装 Scalar，在 `tests/browser` 执行过 `npm ci` 和 `npx playwright install chromium`。
 
 ```powershell
 $env:BING_SCALAR_BROWSER = (Resolve-Path tests/browser/scalar-compat.cjs).Path
@@ -66,7 +66,7 @@ dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release -p:ScalarL
 dotnet test tests/Bing.Extensions.Swashbuckle.Scalar.Tests -c Release
 ```
 
-未设置 `BING_SCALAR_BROWSER` 时，浏览器用例会标为跳过。可选模块 CI 检查四份按实际运行时版本分目录保存的浏览器结果。
+未设置 `BING_SCALAR_BROWSER` 时，浏览器用例会标为跳过。可选模块 CI 检查六组按实际运行时版本分目录保存的浏览器结果。
 
 2026-12-02 后续验收：V01 已关闭。`tests/browser/followup.cjs` 默认挂载 `/gateway`，通过真实 Scalar 原生 Token 输入框验证业务接口 401→200→401；成功请求的 Bearer 头、样例正文和响应正文均有断言，清空 Token 后文档 Cookie 仍有效，文档退出后 JSON/JS 重新受限。固定版本在 Token 为空时可能发出仅有 `Bearer` 的空凭据头，服务端仍正确返回 401；测试不误把它当作有效 Token。
 

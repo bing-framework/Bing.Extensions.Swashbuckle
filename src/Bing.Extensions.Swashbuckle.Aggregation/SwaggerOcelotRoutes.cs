@@ -5,11 +5,13 @@ namespace Bing.Swashbuckle.Aggregation;
 /// <summary>只导入可以用固定前缀替换表示的 Ocelot 路由；不从网关配置读取文档地址或凭据。</summary>
 public static class SwaggerOcelotRoutes
 {
+    private static readonly JsonSerializerOptions WebOptions = new(JsonSerializerDefaults.Web);
+
     /// <summary>从根对象的 Routes 数组批量导入。以 SwaggerKey（未指定时为 ServiceName）作为服务 ID 和命名空间。</summary>
     public static void AddOcelotRoutes(this SwaggerMergeOptions options, JsonElement configuration)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var routes = configuration.Deserialize<Configuration>(JsonSerializerOptions.Web)?.Routes;
+        var routes = configuration.Deserialize<Configuration>(WebOptions)?.Routes;
         if (routes is not { Length: > 0 } || routes.Length + options.Services.Count > 32)
             throw new ArgumentException("Expected Ocelot Routes within the 32 service limit.", nameof(configuration));
 

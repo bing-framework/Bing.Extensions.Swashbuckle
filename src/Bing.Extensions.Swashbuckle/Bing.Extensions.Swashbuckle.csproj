@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<Import Project="..\..\common.props" />
 	<PropertyGroup>
-		<TargetFrameworks>net10.0;net6.0;net5.0;netcoreapp3.1;netstandard2.0</TargetFrameworks>
+		<TargetFrameworks>net10.0;net9.0;net8.0;net6.0;net5.0;netcoreapp3.1;netstandard2.0</TargetFrameworks>
 		<AssemblyName>Bing.Extensions.Swashbuckle</AssemblyName>
 		<PackageId>Bing.Extensions.Swashbuckle</PackageId>
 		<!-- 多目标并行编译时分别写入 XML，避免共享项目根目录文件的写入冲突。 -->
@@ -14,7 +14,7 @@
 
 	<Import Project="dependency.props" />
 
-	<ItemGroup Condition="'$(TargetFramework)' == 'net6.0' Or '$(TargetFramework)' == 'net10.0'">
+	<ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net6.0'))">
 		<Compile Include="../Shared/InvalidationWindow.cs" Link="Internals/InvalidationWindow.cs" />
 	</ItemGroup>
 
@@ -55,4 +55,14 @@
 	  </None>
 	</ItemGroup>
 
+  <!-- 仅供 APICompat 解析 .NET 5 的引用，不引入运行时依赖。 -->
+  <ItemGroup Condition="'$(EnablePackageValidation)' == 'true' And '$(TargetFramework)' == 'net5.0'">
+    <PackageDownload Include="System.Drawing.Common" Version="[5.0.3]" />
+  </ItemGroup>
+  <Target Name="SupplyDrawingReferenceForApiCompat" BeforeTargets="GetReferencesForApiCompatValidatePackage"
+          Condition="'$(EnablePackageValidation)' == 'true' And '$(TargetFramework)' == 'net5.0'">
+    <ItemGroup>
+      <ReferencePathWithRefAssemblies Include="$([MSBuild]::NormalizePath('$(NuGetPackageRoot)', 'system.drawing.common/5.0.3/lib/netcoreapp3.0/System.Drawing.Common.dll'))" />
+    </ItemGroup>
+  </Target>
 </Project>

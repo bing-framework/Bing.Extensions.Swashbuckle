@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1605;NU1608</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../PackageConsumer/*.cs" />
+    <PackageReference Include="Bing.Extensions.Swashbuckle" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TestDowngrade)' == 'Swashbuckle.AspNetCore'">
+    <PackageReference Update="Swashbuckle.AspNetCore" VersionOverride="7.3.2" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TestDowngrade)' == 'Swashbuckle.AspNetCore.SwaggerUI'">
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" VersionOverride="8.1.4" />
+  </ItemGroup>
+</Project>

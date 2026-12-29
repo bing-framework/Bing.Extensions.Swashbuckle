@@ -1,6 +1,6 @@
 # Knife4j 文档入口
 
-独立包 `Bing.Extensions.Swashbuckle.Knife4j` 面向 net10.0。支持 Knife4j OpenAPI 3 UI 4.5.0 在同一应用中展示单份或多份 OpenAPI 文档。Swagger UI 保留原入口。
+独立包 `Bing.Extensions.Swashbuckle.Knife4j` 面向 net8.0、net9.0 和 net10.0。支持 Knife4j OpenAPI 3 UI 4.5.0 在同一应用中展示单份或多份 OpenAPI 文档。Swagger UI 保留原入口。
 
 也可安装[可选静态资源包](ui-assets.md)，省去手动部署文件和传入路径的步骤。下文保留自行准备资源的接入方式。
 
@@ -30,7 +30,7 @@ app.UseSwaggerExWithKnife4j(
 
 ## 三套 UI 共用管线
 
-在 .NET 10 项目中引用同版本的核心、Knife4j 和 Scalar 包，准备上文的 JAR 和 [Scalar 本地脚本](scalar.md)。继续用 AddSwaggerEx 配置文档和授权。在 PathBase 和宿主认证之后只调用一次 UseSwaggerEx。
+在 .NET 8、9 或 10 项目中引用同版本的核心、Knife4j 和 Scalar 包，准备上文的 JAR 和 [Scalar 本地脚本](scalar.md)。继续用 AddSwaggerEx 配置文档和授权。在 PathBase 和宿主认证之后只调用一次 UseSwaggerEx。
 
 ```csharp
 using Bing.Swashbuckle;
@@ -79,10 +79,12 @@ Push-Location tests/browser
 npx playwright install chromium
 Pop-Location
 $env:BING_SCALAR_SCRIPT = (Resolve-Path eng/scalar/node_modules/@scalar/api-reference/dist/browser/standalone.js).Path
-./eng/verify-optional-package-consumer.ps1 -BrowserUI
+foreach ($tfm in 'net8.0','net9.0','net10.0') {
+    ./eng/verify-optional-package-consumer.ps1 -Framework $tfm -BrowserUI
+}
 ```
 
-该选项使用 net10.0 独立消费程序和本地 NuGet 源。日志 browser-ui.log 记录两个独立入口和三套 UI 共存的结果。共存场景验证关闭 CSP、Hash 和 Nonce 下的双向切换、手动改组和退出后的访问限制。Knife4j 在调试页的请求头中勾选 Authorization 并填写 Bearer 测试值，清空后取消勾选，依次验证 401、200、401。测试使用操作级 security 声明，不覆盖全局 Authorize 的凭据持久化。两套页面退出后均检查文档重新返回 401。
+每次运行使用独立消费程序、本地 NuGet 源和空缓存，核对所选框架的程序集。省略 -Framework 时默认使用 net10.0。日志 browser-ui.log 记录两个独立入口和三套 UI 共存的结果。共存场景验证关闭 CSP、Hash 和 Nonce 下的双向切换、手动改组和退出后的访问限制。Knife4j 在调试页的请求头中勾选 Authorization 并填写 Bearer 测试值，清空后取消勾选，依次验证 401、200、401。测试使用操作级 security 声明，不覆盖全局 Authorize 的凭据持久化。两套页面退出后均检查文档重新返回 401。
 
 ## 多文档切换
 

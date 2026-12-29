@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('net6.0', 'net10.0')]
+    [ValidateSet('net6.0', 'net8.0', 'net9.0', 'net10.0')]
     [string] $Framework = 'net10.0',
     [string] $PackageVersion,
     [string] $EvidenceDirectory = 'artifacts/optional-package-consumer',
@@ -89,7 +89,7 @@ try {
     if ($PackageVersion -notmatch '^[0-9][0-9A-Za-z.+-]*$') { throw "Invalid candidate version: $PackageVersion" }
     $packIds = $ids
     if ($BrowserUI) {
-        if ($Framework -ne 'net10.0') { throw 'The combined browser test requires net10.0.' }
+        if ($Framework -eq 'net6.0') { throw 'The combined browser test requires .NET 8 or later.' }
         $packIds += @('Bing.Extensions.Swashbuckle.Scalar.Assets', 'Bing.Extensions.Swashbuckle.Knife4j.Assets')
     }
     if (-not $SkipPack) {

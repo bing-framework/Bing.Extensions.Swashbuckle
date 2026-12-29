@@ -77,7 +77,11 @@ public class MinimalApiTests
                 swagger.SwaggerDoc("v1", new OpenApiInfo { Title = "Single example", Version = "v1" });
                 swagger.EnableExamples();
             };
+#if NET8_0_OR_GREATER
+            options.UseSwaggerAction = swagger => swagger.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi2_0;
+#else
             options.UseSwaggerAction = swagger => swagger.SerializeAsV2 = true;
+#endif
         });
         await using var app = builder.Build();
         app.UseSwaggerEx();

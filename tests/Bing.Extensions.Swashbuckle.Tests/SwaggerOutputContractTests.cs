@@ -112,7 +112,11 @@ public class SwaggerOutputContractTests
             };
             options.UseSwaggerAction = swagger =>
             {
+#if NET8_0_OR_GREATER
+                swagger.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi2_0;
+#else
                 swagger.SerializeAsV2 = true;
+#endif
                 configure?.Invoke(swagger);
             };
         });

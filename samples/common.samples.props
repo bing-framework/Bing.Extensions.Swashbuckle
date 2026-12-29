@@ -1,4 +1,5 @@
 <Project>
+	<Import Project="../asset/props/swashbuckle.props" />
 	<PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
 		<OutputPath>$(MSBuildThisFileDirectory)/$(MSBuildProjectName)/output/debug/</OutputPath>
 	</PropertyGroup>
@@ -16,8 +17,8 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Swashbuckle.AspNetCore.Newtonsoft" Version="7.3.2" />
-		<PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="7.3.2" />
+		<PackageReference Include="Swashbuckle.AspNetCore.Newtonsoft" Version="$(SwashbuckleVersion)" />
+		<PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="$(SwashbuckleVersion)" />
 	</ItemGroup>
 
 	<ItemGroup Condition=" '$(TargetFramework)' == 'net10.0' ">

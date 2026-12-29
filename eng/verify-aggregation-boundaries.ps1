@@ -1,13 +1,16 @@
-param([string]$OutputDirectory = 'artifacts/optimization-20261202/parser-probe')
+param(
+    [string]$OutputDirectory = 'artifacts/optimization-20261202/parser-probe',
+    [ValidateSet('net8.0', 'net9.0', 'net10.0')][string]$Framework = 'net10.0'
+)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 Push-Location $repo
 try {
     $output = [IO.Path]::GetFullPath($OutputDirectory, $repo)
     New-Item -ItemType Directory -Force -Path $output | Out-Null
-    dotnet build tests/Aggregation.ParserProbe/Aggregation.ParserProbe.csproj -c Release *> (Join-Path $output 'build.log')
+    dotnet build tests/Aggregation.ParserProbe/Aggregation.ParserProbe.csproj -c Release -f $Framework *> (Join-Path $output 'build.log')
     if ($LASTEXITCODE -ne 0) { throw 'Parser probe build failed; see build.log.' }
-    $dll = Join-Path $repo 'tests/Aggregation.ParserProbe/bin/Release/net10.0/Aggregation.ParserProbe.dll'
+    $dll = Join-Path $repo "tests/Aggregation.ParserProbe/bin/Release/$Framework/Aggregation.ParserProbe.dll"
     $results = @()
     foreach ($mode in @('valid', 'deep-json', 'deep-yaml', 'recursive-alias', 'expanded-alias')) {
         $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
@@ -33,7 +36,7 @@ try {
     }
 } finally {
     if ($results) {
-        [ordered]@{ timeoutSeconds=30; assemblySha256=(Get-FileHash $dll).Hash; cases=$results } |
+        [ordered]@{ framework=$Framework; timeoutSeconds=30; assemblySha256=(Get-FileHash $dll).Hash; cases=$results } |
             ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $output 'result.json') -Encoding utf8
     }
     Pop-Location

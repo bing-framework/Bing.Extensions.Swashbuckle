@@ -15,22 +15,24 @@ Bing.Extensions.Swashbuckle 为 Swashbuckle.AspNetCore 提供 API 分组、文�
 
 后续功能已提供独立接入说明：[异步构建与快照发布](docs/async-document-building.md)、[PDF / Word 导出](docs/print-export.md)、[可选缓存恢复](docs/cache-restoration.md)、[SDK 精确数值字符串协议](docs/sdk-numeric-strings.md)、[网关文档合并](docs/aggregation-merge.md)、[租户与权限隔离](docs/tenant-documents.md)。它们均需显式启用，当前默认协议和缓存策略不变。
 
-继续扩展的能力见 [Scalar 四目标接入](docs/scalar.md)、[可信宿主动态聚合配置](docs/aggregation-catalog.md) 和 [保留 number 协议的精确 SDK](docs/sdk-number-wire.md)。
+继续扩展的能力见 [Scalar 多目标接入](docs/scalar.md)、[可信宿主动态聚合配置](docs/aggregation-catalog.md) 和 [保留 number 协议的精确 SDK](docs/sdk-number-wire.md)。
 
 文档页面支持显式启用的 [CSP Nonce / Hash 模式](docs/content-security-policy.md)，覆盖登录、Swagger UI、OAuth 回调、Scalar 和 Knife4j。第三方动态样式及固定版本验收范围见各模块说明。
 
 ## 支持范围与依赖
 
-当前包保留以下目标框架，并增加 `net10.0`：
+核心功能只需安装一个包。.NET 8、9、10 可按需安装对应目标的 Knife4j、Scalar 和 Aggregation，在同一应用共用文档分组和访问控制。NuGet 按消费项目的 `TargetFramework` 选择依赖。同一个 .NET 10 SDK 构建 `net6.0` 和 `net10.0` 时，两个目标分别还原各自的版本。
 
 | 目标框架 | API Versioning ApiExplorer |
 | --- | --- |
 | `netstandard2.0` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 4.1.0 |
 | `netcoreapp3.1` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 4.2.0 |
-| `net5.0`、`net6.0` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 5.0.0 |
+| `net5.0`、`net6.0`、`net8.0`、`net9.0` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 5.0.0 |
 | `net10.0` | `Asp.Versioning.Mvc.ApiExplorer` 10.2.1 |
 
-包使用 Swashbuckle.AspNetCore 7.3.2 和 Microsoft.OpenApi.Readers/OpenAPI 1.6.30。Readers 低于 1.6.30 存在 YAML 别名展开导致拒绝服务的 High 风险，修复版本为 1.6.30，详见 [GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)；这次修复没有迁移到 Swashbuckle 10 或 OpenAPI 2 对象模型。
+.NET 8、9、10 默认使用 Swashbuckle 8.1.4，也可由宿主显式引用 9.0.6。SwaggerUI 子包在 .NET 8、9 上使用 10.3.1，在 .NET 10 上使用 11.0.1。其余列出的目标使用 Swashbuckle 7.3.2。详见[依赖矩阵和多目标项目示例](docs/upgrade-guide.md#swagger-ui-组件版本)。
+
+核心包继续使用 Microsoft.OpenApi.Readers/OpenAPI 1.6.30。Readers 低于 1.6.30 存在 YAML 别名展开导致拒绝服务的 High 风险，修复版本为 1.6.30，详见 [GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)；这次修复没有迁移到 Swashbuckle 10 或 OpenAPI 2 对象模型。
 
 ## 快速接入
 
@@ -82,11 +84,11 @@ builder.Services.AddSwaggerEx(options => options.EnableApiVersion = true);
 
 开启版本支持后，生成器按当前版本的 ApiExplorer 元数据设置操作的 `deprecated`。例如同一个方法同时服务已弃用的 0.9 和正常的 1.0 时，仅 0.9 文档新增弃用标记。已有的弃用标记仍然保留。
 
-对于 `netstandard2.0`、`netcoreapp3.1`、`net5.0` 和 `net6.0`，保留 `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` API，依次使用上表中的包版本；典型 `Startup` 注册方式为 `AddApiVersioning(...)` 和 `AddVersionedApiExplorer(...)`。不要混用旧包的命名空间与 .NET 10 的 `Asp.Versioning` API。
+对于上表中除 `net10.0` 以外的目标，保留 `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` API，依次使用上表中的包版本；典型 `Startup` 注册方式为 `AddApiVersioning(...)` 和 `AddVersionedApiExplorer(...)`。不要混用旧包的命名空间与 .NET 10 的 `Asp.Versioning` API。
 
 多 API 分组可通过 `SwaggerApiGroupAttribute` 标记控制器，并将分组枚举类型指定给 `SwaggerExOptions.ApiGroupType`。同时启用版本和分组时，版本由 ApiExplorer 提供，分组枚举控制 UI 分类。控制器与 `SwaggerApiGroupInfoAttribute` 的完整用法见 [net10 示例](samples/Bing.Samples.Api_v10)。
 
-UI 前缀由 `RoutePrefix` 控制，文档实际路由由 `UseSwaggerAction` 中的 `SwaggerOptions.RouteTemplate` 控制。Swashbuckle 7.3.2 默认文档模板为 `swagger/{documentName}/swagger.{extension:regex(^(json|ya?ml)$)}`；需要自定义 JSON/YAML 路由时，请设置模板本身：
+UI 前缀由 `RoutePrefix` 控制，文档实际路由由 `UseSwaggerAction` 中的 `SwaggerOptions.RouteTemplate` 控制。默认文档路径为 `swagger/{documentName}/swagger.{extension:regex(^(json|ya?ml)$)}`；需要自定义 JSON/YAML 路由时，请设置模板本身：
 
 ```csharp
 using Bing.Swashbuckle;
@@ -239,6 +241,8 @@ net6/net10 的 `AddSwaggerEx` 幂等注册 Endpoint ApiExplorer。对端点或 .
 
 ## FluentValidation 可选适配
 
+.NET 8、9、10 宿主可使用 FluentValidation 11.12.0 或 12.2.0。其余受支持目标使用 11.12.0。集中版本管理项目可参考 [多目标消费示例](tests/CentralPackageConsumer/Directory.Packages.props)。
+
 需要把显式选择的 FluentValidation 静态规则投影到请求 Schema 时，可安装可选包：`dotnet add package Bing.Extensions.Swashbuckle.FluentValidation`。它不替代运行时验证，也不会自动执行 validator。接入、支持规则、子验证器映射和限制见 [FluentValidation 指南](docs/fluentvalidation.md)，可运行示例位于 [Bing.Samples.FluentValidation](samples/Bing.Samples.FluentValidation/)（net6/FV11 与 net10/FV12）。
 
 ## 文档缓存
@@ -316,8 +320,8 @@ node eng/contract/check.cjs --baseline contracts/baseline --current artifacts/op
 
 ```powershell
 dotnet build src/Bing.Extensions.Swashbuckle/Bing.Extensions.Swashbuckle.csproj -c Release
-dotnet test tests/Bing.Extensions.Swashbuckle.Tests/Bing.Extensions.Swashbuckle.Tests.csproj -c Release -f net6.0 --filter 'Category!=PerformanceProbe'
-dotnet test tests/Bing.Extensions.Swashbuckle.Tests/Bing.Extensions.Swashbuckle.Tests.csproj -c Release -f net10.0 --filter 'Category!=PerformanceProbe'
+# 完整测试需安装 .NET 6、8、9、10 的 ASP.NET Core 运行时。
+dotnet test tests/Bing.Extensions.Swashbuckle.Tests/Bing.Extensions.Swashbuckle.Tests.csproj -c Release --filter 'Category!=PerformanceProbe'
 node --test tests/javascript/authorization-storage.test.cjs
 ./eng/verify-enum-sdk.ps1 # 固定 NSwag.ConsoleCore 14.7.1，生成 C# 枚举并编译运行
 

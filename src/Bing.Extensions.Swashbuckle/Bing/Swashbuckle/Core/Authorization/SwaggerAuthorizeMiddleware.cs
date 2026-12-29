@@ -125,6 +125,7 @@ internal sealed class SwaggerAuthorizeMiddleware
         if (_prefix.Length != 0) return path.StartsWithSegments(new PathString(_prefix));
         var urlsPath = new PathString("/" + _options.SwaggerUiOptions.SwaggerDocumentUrlsPath);
         if (path.Equals(urlsPath) || path.Equals(urlsPath.Add(new PathString("/")))) return true;
+        if (path.Equals(new PathString("/oauth2-redirect.js"))) return SwaggerCspUI.HasExternalOAuthScript;
         var value = path.Value ?? "";
         return value == "" || value == "/" || new[] { "/index.html", "/index.js", "/index.css", "/login.html", "/logout", "/oauth2-redirect.html", "/swagger-ui.css", "/swagger-ui-bundle.js", "/swagger-ui-standalone-preset.js", "/favicon-16x16.png", "/favicon-32x32.png" }.Contains(value, StringComparer.OrdinalIgnoreCase)
             || path.StartsWithSegments(new PathString("/resources"));

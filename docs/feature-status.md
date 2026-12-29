@@ -118,9 +118,9 @@ F01–F13 均有实现，既有验收未覆盖全部组合。后续复核修正�
 | [x] | F08 | JSON/YAML/Markdown/静态 HTML 导出；独立 CLI 增加真正 PDF / DOCX，异步准备与释放 | HTML 只读；PDF 固定 Chromium，DOCX 已用原生 Word 验证；见 [打印说明](print-export.md) |
 | [x] | F09 | 固定 lint/差异工具、正反样本、CI 门禁与报告 | 工具完成；真实兼容结论仍为 `NOT_RUN_NO_BASELINE`，见 A01 |
 | [x] | F10 | C#/TypeScript 客户端生成、命名冲突诊断、multipart 模板、编译和实际 HTTP 消费者；等价数值写法预检 | R07 已关闭；保留完整契约，第三方生成类型限制仍按 D04 单独处理 |
-| [x] | F11 | 独立 [Scalar 四目标](scalar.md) 与 [Knife4j net10](knife4j.md)，本地资源、最终前缀、PathBase、登录、调试与退出 | Scalar 四个目标均通过关闭 CSP、Nonce、Hash 的浏览器测试。Knife4j 4.5.0 覆盖三种 CSP 配置及 OpenAPI 3.1 模型、调试和命名请求示例，具体组合见接入说明 |
+| [x] | F11 | 独立 [Scalar 六目标](scalar.md) 与 [Knife4j .NET 8/9/10](knife4j.md)，本地资源、最终前缀、PathBase、登录、调试与退出 | Scalar 六个目标均覆盖关闭 CSP、Nonce、Hash 的浏览器测试。Knife4j 4.5.0 覆盖三种 CSP 配置及 OpenAPI 3.1 模型、调试和命名请求示例，具体组合见接入说明 |
 | [x] | F12 | 显式宿主 Scheme/Policy、UI Challenge/文档 401/策略 403、共享票据存储参考实现 | 两实例退出/绝对过期已验证；真实 IdP/Redis 环境单独验收，见 [授权说明](enterprise-authorization.md) |
-| [x] | F13 | 独立 net10 聚合包、固定白名单或可信宿主配置发布；可选 OpenAPI3 JSON 命名空间合并与独立租户入口 | 见 [合并](aggregation-merge.md)、[租户](tenant-documents.md)、[配置目录](aggregation-catalog.md)，支持 Consul 健康查询和 Ocelot 固定前缀映射 |
+| [x] | F13 | 独立 .NET 8/9/10 聚合包、固定白名单或可信宿主配置发布；可选 OpenAPI3 JSON 命名空间合并与独立租户入口 | 见 [合并](aggregation-merge.md)、[租户](tenant-documents.md)、[配置目录](aggregation-catalog.md)，支持 Consul 健康查询和 Ocelot 固定前缀映射 |
 
 ## 缺陷闭环 TODO
 

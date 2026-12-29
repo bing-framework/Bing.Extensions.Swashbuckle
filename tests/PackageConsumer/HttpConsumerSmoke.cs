@@ -147,6 +147,9 @@ internal static class HttpConsumerSmoke
 
         foreach (var path in new[] { "docs/index.js", "docs/swagger-ui-bundle.js", "docs/swagger-ui.css", "docs/oauth2-redirect.html" })
             await VerifyUiResourceAsync(client, path);
+#if NET8_0_OR_GREATER
+        await VerifyUiResourceAsync(client, "docs/oauth2-redirect.js");
+#endif
 
         using var v1Document = await ReadDocumentAsync(client, v1DocumentPath);
         using var v2Document = await ReadDocumentAsync(client, v2DocumentPath);
@@ -203,6 +206,27 @@ internal static class HttpConsumerSmoke
         using var response = await client.GetAsync(path);
         var content = await response.Content.ReadAsByteArrayAsync();
         Require(response.StatusCode == HttpStatusCode.OK && content.Length > 0, "Authenticated Swagger UI resource was missing or empty: " + path);
+        if (path == "docs/swagger-ui-bundle.js")
+        {
+#if NET10_0
+            const string expected = "5.34.1";
+#elif NET8_0_OR_GREATER
+            const string expected = "5.33.3";
+#else
+            const string expected = "5.20.1";
+#endif
+            Require(System.Text.Encoding.UTF8.GetString(content).Contains($"PACKAGE_VERSION:\"{expected}\""),
+                $"Expected Swagger UI {expected} in the installed package.");
+#if NET8_0_OR_GREATER
+            const string cdn = expected;
+#else
+            const string cdn = "5.22.0";
+#endif
+            var ui = new Swashbuckle.AspNetCore.SwaggerUI.SwaggerUIOptions();
+            ui.UseCdn();
+            Require(ui.ScriptBundlePath == $"https://unpkg.com/swagger-ui-dist@{cdn}/swagger-ui-bundle.js",
+                "Unexpected default Swagger UI CDN version.");
+        }
     }
 
     private static void VerifyOptionalUpload(JsonElement document)

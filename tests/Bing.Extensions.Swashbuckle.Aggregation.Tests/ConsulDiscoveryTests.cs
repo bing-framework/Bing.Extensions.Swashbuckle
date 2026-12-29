@@ -91,6 +91,36 @@ public class ConsulDiscoveryTests
     }
 
     [Fact]
+    public async Task Cancelling_during_the_registry_body_read_keeps_the_previous_snapshot()
+    {
+        var body = new BlockingReadStream();
+        using var consul = Client(new RecordingHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(body)
+        }));
+        using var catalog = Catalog(new RecordingHandler(() => Response()));
+        using var cancellation = new CancellationTokenSource();
+        var discovery = catalog.UpdateFromConsulAsync(consul, Services(), cancellationToken: cancellation.Token);
+        await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => discovery.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(body.WasDisposed);
+        Assert.Equal(1, catalog.Current.Revision);
+    }
+
+    [Fact]
+    public async Task Exactly_one_mebibyte_of_registry_data_is_accepted()
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(Healthy.PadRight(1024 * 1024));
+        using var consul = Client(new RecordingHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new NonSeekableStream(bytes))
+        }));
+        using var catalog = Catalog(new RecordingHandler(() => Response()));
+        Assert.Equal(2, (await catalog.UpdateFromConsulAsync(consul, Services())).Revision);
+    }
+
+    [Fact]
     public async Task Unbounded_stream_cannot_publish_a_snapshot()
     {
         using var consul = Client(new RecordingHandler(() => new HttpResponseMessage(HttpStatusCode.OK)

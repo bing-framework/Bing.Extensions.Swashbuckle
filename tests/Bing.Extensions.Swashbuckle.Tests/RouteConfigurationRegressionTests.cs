@@ -13,6 +13,60 @@ namespace Bing.Extensions.Swashbuckle.Tests;
 
 public class RouteConfigurationRegressionTests
 {
+    [Fact]
+    public async Task Embedded_Swagger_UI_and_CDN_use_supported_versions()
+    {
+#if NET10_0
+        const string embedded = "5.34.1";
+        const string cdn = embedded;
+#elif NET8_0_OR_GREATER
+        const string embedded = "5.33.3";
+        const string cdn = embedded;
+#else
+        const string embedded = "5.20.1";
+        const string cdn = "5.22.0";
+#endif
+        using var host = Start("docs", false);
+        using var client = host.GetTestClient();
+        var bundle = await client.GetStringAsync("/docs/swagger-ui-bundle.js");
+        Assert.Contains($"PACKAGE_VERSION:\"{embedded}\"", bundle);
+        var ui = new global::Swashbuckle.AspNetCore.SwaggerUI.SwaggerUIOptions();
+        var method = typeof(SwaggerUIExtensions).GetMethod(nameof(SwaggerUIExtensions.UseCdn));
+        Assert.NotNull(method);
+        Assert.Null(method.GetParameters()[2].DefaultValue);
+        ui.UseCdn("https://assets.test/");
+        Assert.Equal($"https://assets.test/swagger-ui-dist@{cdn}/swagger-ui.css", ui.StylesPath);
+        ui.UseCdn(version: "5.22.1");
+        Assert.Equal("https://unpkg.com/swagger-ui-dist@5.22.1/swagger-ui.css", ui.StylesPath);
+        ui.UseCdn();
+        var prefix = $"https://unpkg.com/swagger-ui-dist@{cdn}/";
+        Assert.Equal(prefix + "swagger-ui.css", ui.StylesPath);
+        Assert.Equal(prefix + "swagger-ui-bundle.js", ui.ScriptBundlePath);
+        Assert.Equal(prefix + "swagger-ui-standalone-preset.js", ui.ScriptPresetsPath);
+        ui.UseCdn("https://cdn.example.test/", "5.22.1");
+        Assert.Equal("https://cdn.example.test/swagger-ui-dist@5.22.1/swagger-ui-bundle.js", ui.ScriptBundlePath);
+    }
+
+#if NET8_0_OR_GREATER
+    [Fact]
+    public async Task External_OAuth_callback_script_is_served_and_protected_at_root()
+    {
+        using var host = Start("", false);
+        using var client = host.GetTestClient();
+        Assert.Contains("oauth2-redirect.js", await client.GetStringAsync("/oauth2-redirect.html"));
+        Assert.Contains("swaggerUIRedirectOauth2", await client.GetStringAsync("/oauth2-redirect.js"));
+        using var secured = Start("", true);
+        Assert.Equal(302, (int)(await secured.GetTestClient().GetAsync("/oauth2-redirect.js")).StatusCode);
+    }
+#else
+    [Fact]
+    public async Task Legacy_UI_leaves_unrelated_OAuth_script_to_the_root_application()
+    {
+        using var secured = Start("", true);
+        Assert.Equal("business", await secured.GetTestClient().GetStringAsync("/oauth2-redirect.js"));
+    }
+#endif
+
     [Theory]
     [InlineData("", "catalog/billing", "Billing", true)]
     [InlineData("tenant/docs", "../../catalog/billing", "Unknown", false)]

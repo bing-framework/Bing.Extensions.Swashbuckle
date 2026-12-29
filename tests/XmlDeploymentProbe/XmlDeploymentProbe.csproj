@@ -12,9 +12,10 @@
     <DocumentationFile>$(OutputPath)fixture-comments.xml</DocumentationFile>
     <NoWarn>$(NoWarn);CS1591;NETSDK1138</NoWarn>
   </PropertyGroup>
+  <Import Project="../../asset/props/swashbuckle.props" />
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerGen" Version="7.3.2" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerGen" Version="$(SwashbuckleVersion)" />
     <!-- 运行真实 XML 构建路径，且不触碰生产项目共享的 obj/output。 -->
     <Compile Include="../../src/Bing.Extensions.Swashbuckle/Bing/Swashbuckle/XmlComments/*.cs"
              Link="Production/%(Filename)%(Extension)" />

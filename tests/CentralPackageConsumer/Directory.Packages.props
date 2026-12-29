@@ -1,0 +1,11 @@
+<Project>
+  <Import Project="../../version.props" />
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Bing.Extensions.Swashbuckle" Version="$(Version)" />
+    <PackageVersion Include="Swashbuckle.AspNetCore" Version="8.1.4" />
+    <PackageVersion Update="Swashbuckle.AspNetCore" Version="9.0.6" Condition="'$(TargetFramework)' == 'net9.0'" />
+  </ItemGroup>
+</Project>

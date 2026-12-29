@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,6 +15,10 @@ namespace Bing.Swashbuckle.Internals;
 /// <summary>严格模式使用固定页面和外部初始化文件，不经过旧模板的字符串函数求值。</summary>
 internal static class SwaggerCspUI
 {
+    private const string OAuthResource = "Swashbuckle.AspNetCore.SwaggerUI.node_modules.swagger_ui_dist.oauth2-redirect.";
+    internal static bool HasExternalOAuthScript { get; } =
+        typeof(SwaggerUIOptions).Assembly.GetManifestResourceInfo(OAuthResource + "js") != null;
+
     internal static void Use(IApplicationBuilder app, SwaggerExOptions settings, SwaggerUIOptions ui)
     {
         var prefix = ui.RoutePrefix.Length == 0 ? "" : "/" + ui.RoutePrefix;
@@ -27,17 +32,9 @@ internal static class SwaggerCspUI
 #endif
             Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false) }
         };
-        // 提取当前依赖自身的 OAuth 脚本，保持与实际 Swagger UI 包一致，不维护分叉副本。
-        using var stream = typeof(SwaggerUIOptions).Assembly.GetManifestResourceStream(
-            "Swashbuckle.AspNetCore.SwaggerUI.node_modules.swagger_ui_dist.oauth2-redirect.html");
-        using var reader = new StreamReader(stream ?? throw new InvalidOperationException("Swagger OAuth2 redirect resource is unavailable."));
-        var oauthTemplate = reader.ReadToEnd();
-        var oauthScript = Regex.Match(oauthTemplate, "<script>(.*?)</script>", RegexOptions.Singleline);
-        if (!oauthScript.Success || Regex.Matches(oauthTemplate, "<script").Count != 1)
-            throw new InvalidOperationException("The Swagger OAuth2 redirect template requires a CSP compatibility review.");
-        oauthTemplate = oauthTemplate.Substring(0, oauthScript.Index)
-            + "<script src=\"resources/csp-oauth2.js\"%(CspNonceAttribute)></script>"
-            + oauthTemplate.Substring(oauthScript.Index + oauthScript.Length);
+        var oauthScript = ReadOAuthScript();
+        const string oauthTemplate = "<!doctype html><html lang=\"en-US\"><body>"
+            + "<script src=\"resources/csp-oauth2.js\"%(CspNonceAttribute)></script></body></html>";
         app.Use(async (http, next) =>
         {
             var path = http.Request.Path;
@@ -55,7 +52,7 @@ internal static class SwaggerCspUI
             if (oauthJs)
             {
                 http.Response.ContentType = "application/javascript; charset=utf-8";
-                await http.Response.WriteAsync(oauthScript.Groups[1].Value);
+                await http.Response.WriteAsync(oauthScript);
                 return;
             }
             string html;
@@ -86,6 +83,27 @@ internal static class SwaggerCspUI
             http.Response.ContentType = "text/html; charset=utf-8";
             await http.Response.WriteAsync(html);
         });
+    }
+
+    private static string ReadOAuthScript()
+    {
+        var assembly = typeof(SwaggerUIOptions).Assembly;
+        // 新版将回调拆成独立 JS 并压缩嵌入，旧版仍内联在 HTML 中。
+        using var script = assembly.GetManifestResourceStream(OAuthResource + "js");
+        if (script != null)
+        {
+            var compressed = script.ReadByte() == 0x1f && script.ReadByte() == 0x8b;
+            script.Position = 0;
+            using var js = new StreamReader(compressed ? new GZipStream(script, CompressionMode.Decompress) : script);
+            return js.ReadToEnd();
+        }
+        using var reader = new StreamReader(assembly.GetManifestResourceStream(OAuthResource + "html")
+            ?? throw new InvalidOperationException("Swagger OAuth2 redirect resource is unavailable."));
+        var html = reader.ReadToEnd();
+        var match = Regex.Match(html, "<script>(.*?)</script>", RegexOptions.Singleline);
+        if (!match.Success || Regex.Matches(html, "<script").Count != 1)
+            throw new InvalidOperationException("The Swagger OAuth2 redirect template requires a CSP compatibility review.");
+        return match.Groups[1].Value;
     }
 
     private static string Encode(string value) => HtmlEncoder.Default.Encode(value ?? "");

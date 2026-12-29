@@ -82,25 +82,31 @@ internal sealed class SwaggerDocumentAggregator : ISwaggerDocumentAggregator, ID
         using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
             throw new SwaggerDocumentAggregationException(serviceId, SwaggerAggregationFailure.UpstreamStatus, (int)response.StatusCode);
-        if (response.Content.Headers.ContentLength > _configuration.MaxResponseBytes)
-            throw new SwaggerDocumentAggregationException(serviceId, SwaggerAggregationFailure.ResponseTooLarge);
+        var content = await ReadBoundedAsync(response.Content, _configuration.MaxResponseBytes, cancellationToken).ConfigureAwait(false)
+            ?? throw new SwaggerDocumentAggregationException(serviceId, SwaggerAggregationFailure.ResponseTooLarge);
+        var result = Validate(serviceId, content, cancellationToken, _configuration.MaxResponseBytes);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result;
+    }
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var content = new MemoryStream(Math.Min(_configuration.MaxResponseBytes, 64 * 1024));
+    /// <summary>读取至上限后额外探测一个字节，超限返回空引用，取消则中止读取。</summary>
+    internal static async Task<byte[]?> ReadBoundedAsync(HttpContent source, int maxBytes, CancellationToken cancellationToken)
+    {
+        if (source.Headers.ContentLength > maxBytes) return null;
+
+        await using var stream = await source.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var content = new MemoryStream(Math.Min(maxBytes, 64 * 1024));
         var buffer = new byte[8192];
         while (true)
         {
-            var capacity = (int)Math.Min(buffer.Length, (long)_configuration.MaxResponseBytes - content.Length + 1);
+            var capacity = (int)Math.Min(buffer.Length, (long)maxBytes - content.Length + 1);
             var read = await stream.ReadAsync(buffer.AsMemory(0, capacity), cancellationToken).ConfigureAwait(false);
             if (read == 0) break;
-            if (content.Length + read > _configuration.MaxResponseBytes)
-                throw new SwaggerDocumentAggregationException(serviceId, SwaggerAggregationFailure.ResponseTooLarge);
+            if (content.Length + read > maxBytes) return null;
             content.Write(buffer, 0, read);
         }
         cancellationToken.ThrowIfCancellationRequested();
-        var result = Validate(serviceId, content.ToArray(), cancellationToken, _configuration.MaxResponseBytes);
-        cancellationToken.ThrowIfCancellationRequested();
-        return result;
+        return content.ToArray();
     }
 
     internal static SwaggerAggregatedDocument Validate(string serviceId, byte[] content, CancellationToken cancellationToken, int maxBytes = 4 * 1024 * 1024)
@@ -113,7 +119,7 @@ internal sealed class SwaggerDocumentAggregator : ISwaggerDocumentAggregator, ID
             JsonObject? json = null;
             if (text.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal))
             {
-                try { json = JsonNode.Parse(text, documentOptions: OpenApiStructure.JsonOptions) as JsonObject; }
+                try { json = OpenApiStructure.ParseJson(text); }
                 catch (JsonException) { /* 交给 YAML 读取器判断流式映射。 */ }
             }
             var media = json == null ? "application/yaml; charset=utf-8" : "application/json; charset=utf-8";

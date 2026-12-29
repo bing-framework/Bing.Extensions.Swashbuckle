@@ -1,0 +1,13 @@
+<Project>
+  <!-- 按消费项目的目标框架选取生成器，示例扩展和 XML 探针使用同一版本。 -->
+  <PropertyGroup>
+    <MicrosoftOpenApiReadersVersion>1.6.30</MicrosoftOpenApiReadersVersion>
+    <FluentValidationRange>[11.12.0,12.0.0)</FluentValidationRange>
+    <FluentValidationRange Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">[11.12.0,13.0.0)</FluentValidationRange>
+    <SwashbuckleVersion>7.3.2</SwashbuckleVersion>
+    <!-- 8.x 兼容现有 SwaggerOptions.SerializeAsV2，9.x 已删除该属性。 -->
+    <SwashbuckleVersion Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">8.1.4</SwashbuckleVersion>
+    <SwaggerUIVersion Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'">10.3.1</SwaggerUIVersion>
+    <SwaggerUIVersion Condition="'$(TargetFramework)' == 'net10.0'">11.0.1</SwaggerUIVersion>
+  </PropertyGroup>
+</Project>

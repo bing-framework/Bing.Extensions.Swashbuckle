@@ -19,13 +19,17 @@
 - [ ] 如果生成客户端，在独立目录重新生成并编译，验证上传、多态响应及非成功响应。MSBuild 接入项目按[接入清单](msbuild.md)同步脚本与模板。
 - [ ] 只有已有批准基线时才进行正式历史比较。未批准时保留 `NOT_RUN_NO_BASELINE`，可先执行 lint 和 HTTP/导出一致性检查。不要把新导出自动批准为基线。
 
+### SourceLink 与符号包
+
+五个代码包只在自身构建时引用 `DotNetCore.SourceLink.Environment`。升级后，应用不再通过 Bing 包获得该工具或自动开启符号打包。需要发布自身符号包的项目请显式配置 `IncludeSymbols` 和 `SymbolPackageFormat`。Bing 库仍分别生成对应的 `.snupkg`。
+
 ### 需要回滚时
 
 若关键路由、授权行为或客户端解析不符合预期，恢复上一版应用、配置及配套客户端。使用新可选包或新构建目标的项目需同时撤回相关引用和导入。重新验证文档登录与业务授权，不依赖不同版本间复用 Cookie 或 Token。
 
 ## 维护者打包
 
-先按[资源包指南](ui-assets.md#从源码构建资源包)准备 BING_KNIFE4J_JAR 和 BING_SCALAR_SCRIPT。在仓库根目录使用 PowerShell 7 运行 `Publish.bat`，默认将七个主包和五个符号包写入 `artifacts/packages`，并生成 `candidate-<版本>.json` 记录十二个文件的 SHA-256。运行 `./eng/pack-candidate.ps1 -VerifyOnly` 可离线复核，不上传。验收后保留整套文件。再次打包会更新同版本清单，需重新确认产物。
+请在干净的 Git 工作区生成候选包。打包、离线复核和发布时都会核对主包与符号包内的 ID、版本和 Git 提交，提交必须与当前 HEAD 一致。脚本按项目声明逐个检查各框架的 DLL、XML 和 PDB，同时核对资源包内的资源、许可文件及构建脚本。文件缺失或为空时会停止，即使清单哈希匹配。复核历史产物时请先使用对应提交的独立工作区。先按[资源包指南](ui-assets.md#从源码构建资源包)准备 BING_KNIFE4J_JAR 和 BING_SCALAR_SCRIPT。在仓库根目录使用 PowerShell 7 运行 `Publish.bat`，默认将七个主包和五个符号包写入 `artifacts/packages`，并生成 `candidate-<版本>.json` 记录十二个文件的 SHA-256。运行 `./eng/pack-candidate.ps1 -VerifyOnly` 可离线复核，不上传。验收后保留整套文件。再次打包会更新同版本清单，需重新确认产物。
 
 正式发布前需确认版本及验收结果。显式传入 `-Publish` 时，脚本直接校验现有文件，任一文件缺失或内容变化都会终止发布。校验通过后，确认版本并输入 API 密钥才会向 nuget.org 依次推送七个包。
 
@@ -73,10 +77,10 @@ Logout 会按方案作废退出前已发起的 OAuth token 请求及授权弹窗
 | --- | --- |
 | `netstandard2.0` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 4.1.0 |
 | `netcoreapp3.1` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 4.2.0 |
-| `net5.0`、`net6.0` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 5.0.0 |
+| `net5.0`、`net6.0`、`net8.0`、`net9.0` | `Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer` 5.0.0 |
 | `net10.0` | `Asp.Versioning.Mvc.ApiExplorer` 10.2.1，命名空间为 `Asp.Versioning` |
 
-旧目标沿用 `AddApiVersioning(...)` 和 `AddVersionedApiExplorer(...)`：
+新增加的 .NET 8 和 9 资产沿用原先消费 .NET 6 资产时的版本注册方式，避免改变项目的命名空间和分组配置。除 .NET 10 外，上表目标均使用以下注册方式。
 
 ```csharp
 services.AddApiVersioning(options =>
@@ -113,6 +117,39 @@ builder.Services.AddSwaggerEx(options => options.EnableApiVersion = true);
 ```
 
 不要在同一个目标框架中混用两套 API。`net10.0` 的完整分组、版本、安全方案和登录配置见 [Bing.Samples.Api_v10](../samples/Bing.Samples.Api_v10/Program.cs)。
+
+### Swagger UI 组件版本
+
+同一个核心包为七个目标框架提供独立的程序集、XML 注释和 NuGet 依赖组。以下为没有其他直接引用时的默认还原结果。选择依据是项目的目标框架，构建机安装的 SDK 版本不会把旧目标切换到新版依赖。
+
+| 目标框架 | Swashbuckle.AspNetCore / SwaggerGen | Swashbuckle.AspNetCore.SwaggerUI | 本地 Swagger UI | UseCdn() 默认版本 |
+| --- | --- | --- | --- | --- |
+| netstandard2.0、netcoreapp3.1、net5.0、net6.0 | 7.3.2 | 7.3.2 | 5.20.1 | 5.22.0 |
+| net8.0、net9.0 | 8.1.4 | 10.3.1 | 5.33.3 | 5.33.3 |
+| net10.0 | 8.1.4 | 11.0.1 | 5.34.1 | 5.34.1 |
+
+多数项目只需引用 `Bing.Extensions.Swashbuckle`。若宿主已有直接引用或集中版本管理，移除低于表中版本的覆盖，或按目标分别调整。生成器和 SwaggerUI 子包独立选版。不要把 SwaggerUI 的 10.x 或 11.x 版本号套到元包上，核心仍使用 Microsoft.OpenApi 1.x。
+
+.NET 8、9、10 也验证了宿主显式选择 Swashbuckle 9.0.6 的用法。下面的多目标项目只为 .NET 9 选择该版本，.NET 6 和 .NET 10 沿用各自的默认值。
+
+```xml
+<PropertyGroup>
+  <TargetFrameworks>net6.0;net9.0;net10.0</TargetFrameworks>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="Bing.Extensions.Swashbuckle" Version="1.6.0-rc.1" />
+  <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6"
+                    Condition="'$(TargetFramework)' == 'net9.0'" />
+</ItemGroup>
+```
+
+选用 9.0.6 时，宿主若调用了 `SwaggerOptions.SerializeAsV2 = true`，请改用 `SwaggerOptions.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi2_0`。自定义类型解析器改用 `DataContract.ForPrimitive` 的 `jsonConverter` 参数。保留旧接口的项目可以使用默认的 8.1.4。上述差异只影响上游接口，本库离线导出的 `SerializeAsV2` 选项不变。
+
+使用集中包管理时，参照[可运行的 Directory.Packages.props](../tests/CentralPackageConsumer/Directory.Packages.props)，在项目中仅声明包名。示例为 .NET 8、10 选择 8.1.4，为 .NET 9 选择 9.0.6。若还原报 `NU1605`，请同时核对项目的直接引用、`VersionOverride` 和集中版本配置。移除不需要的旧引用，或按表分别更新生成器和 UI 子包。无需在宿主中安装两份生成器。
+
+.NET 8、9、10 的默认本地 OAuth 回调还会请求同目录的 `oauth2-redirect.js`，反向代理应同时转发 HTML 和脚本。严格 CSP 模式仍使用 `resources/csp-oauth2.js`。
+
+升级后请重新编译一次调用 `UseCdn()` 的项目，以移除旧编译器写入的固定版本。此后省略版本时，运行时加载的扩展程序集决定默认值。显式传入的 `version` 始终优先。旧框架保留原有 CDN 5.22.0，本地资源受上游依赖限制为 5.20.1。需要逐字节复用本地资源时，请使用本地模式。
 
 Swashbuckle 7.3.2 的 netstandard Swagger UI 资产调用旧 `IHostingEnvironment` 静态中间件构造函数，无法直接在 3.1/5 运行。本库的 `UseSwaggerEx` 在这两个目标下使用 `LegacySwaggerUI` 适配，继续使用 7.3.2 的嵌入模板、脚本和公开 UI 配置，通过当前框架注册静态文件中间件；现代目标仍使用原 UI 中间件。单独绕过 `UseSwaggerEx` 调用上游 `UseSwaggerUI` 不受此适配保护。
 
@@ -165,7 +202,7 @@ static void AddSwaggerServices(
 
 ## 路由、PathBase 与反向代理
 
-`RoutePrefix` 是 UI 路径，默认为 `swagger`；它与文档路由相互独立。Swashbuckle 7.3.2 的默认文档模板为：
+`RoutePrefix` 是 UI 路径，默认为 `swagger`。文档路由独立配置，默认匹配以下路径。
 
 ```text
 swagger/{documentName}/swagger.{extension:regex(^(json|ya?ml)$)}
@@ -223,7 +260,7 @@ Swagger 登录 Cookie 只控制是否能读取 UI 和 OpenAPI 文档；`UseToken
 
 ## 依赖版本与验证
 
-F07 以独立可选包 `Bing.Extensions.Swashbuckle.FluentValidation` 交付；核心包不依赖 FluentValidation。适配包使用 FV 11.12.0 编译，旧目标限制 FV 11，net10 支持已验证的 FV 11.12.0 / 12.2.0。安装后需显式映射模型/操作，宿主继续负责 `ValidateAsync` 与真实错误响应。
+F07 以独立可选包 `Bing.Extensions.Swashbuckle.FluentValidation` 交付。核心包不依赖 FluentValidation。适配包使用 FV 11.12.0 编译，旧目标限制 FV 11，.NET 8、9、10 已验证 FV 11.12.0 和 12.2.0。如果出现 `NU1608`，请检查实际目标框架、适配器版本和宿主固定的 FV 主版本。安装后需显式映射模型或操作，宿主继续负责 `ValidateAsync` 与真实错误响应。
 
 默认不推导 `required`，具名 RuleSet 默认不包含未命名规则；文档选择必须与运行时一致。投影会生成操作专属请求 Schema，SDK 请求类型名可能变化。文档生成依赖必须支持同步释放。正则和子验证器均受公开元数据限制，需使用明确的静态映射；配置、诊断和 NSwag 的 UInt64 枚举限制见 [FluentValidation 接入指南](fluentvalidation.md)。
 
@@ -231,9 +268,9 @@ F07 以独立可选包 `Bing.Extensions.Swashbuckle.FluentValidation` 交付；�
 
 SDK 工具以仓库脚本交付。.NET 10 示例的 Echo/Upload 改用具名响应 DTO，保持 JSON 字段，并新增分页、可空和错误响应端点。客户端凭据由调用应用提供。工具版本、可选表单模板、TypeScript 错误与大整数边界见 [SDK 生成指南](sdk-generation.md)。
 
-核心依赖从 1.5.4 的 Swashbuckle.AspNetCore 6.4.0 升级至 7.3.2，保留 OpenAPI 1.x 对象模型。Microsoft.OpenApi.Readers 使用 1.6.30，相关依赖修复见 [GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)。
+核心依赖从 1.5.4 的 Swashbuckle.AspNetCore 6.4.0 升级至[各目标对应的版本](#swagger-ui-组件版本)，保留 OpenAPI 1.x 对象模型。Microsoft.OpenApi.Readers 使用 1.6.30，相关依赖修复见 [GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)。
 
-构建、net6/net10 测试、Node 授权存储测试、NuGet audit、pack 和 package consumer 命令见 [README 本地验证](../README.md#本地验证)。CI workflow 见 `.github/workflows/verify.yml`；CI 结果以实际 workflow 运行记录为准。
+构建、.NET 6/8/9/10 测试、Node 授权存储测试、NuGet audit、pack 和 package consumer 命令见 [README 本地验证](../README.md#本地验证)。CI 配置见 `.github/workflows/verify.yml`，结果以实际运行记录为准。
 
 可重复浏览器回归位于 `tests/browser`，使用固定 Playwright 版本和 npm lockfile，CI 在独立 Chromium 作业运行。它在 1365x900 和 390x844 视口覆盖错误登录恢复、授权、Try it out、异步拦截器、刷新恢复、清除存储、空文件上传、退出及旧 Cookie 重放拒绝。本机 Edge 两种存储模式已通过，除预期错误登录的 401 外无控制台错误/警告；外部 CI 待实际运行。
 

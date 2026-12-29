@@ -41,7 +41,9 @@ builder.Services.AddSwaggerEx(options =>
 {
     options.ProjectName = ".NET 10 Swagger 示例";
     options.RoutePrefix = "docs";
-    options.UseSwaggerAction = swagger => swagger.SerializeAsV2 = swagger2;
+    options.UseSwaggerAction = swagger => swagger.OpenApiVersion = swagger2
+        ? Microsoft.OpenApi.OpenApiSpecVersion.OpenApi2_0
+        : Microsoft.OpenApi.OpenApiSpecVersion.OpenApi3_0;
     options.EnableCustomIndex = true;
     options.EnableApiVersion = true;
     options.ApiVersionSuccessors["1.0"] = "v2";

@@ -13,6 +13,21 @@ namespace Bing.Extensions.Swashbuckle.FluentValidation.Tests;
 
 public class BindingTests
 {
+#if NET8_0_OR_GREATER
+    /// <summary>
+    /// 验证在默认验证器之后注册的带键服务不会影响规则投影。
+    /// </summary>
+    [Fact]
+    public void Keyed_validator_does_not_hide_the_default_registration()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IValidator<Search>, SearchValidator>();
+        services.AddKeyedScoped<IValidator<Search>, SearchValidator>("other");
+        var catalog = new Bing.Swashbuckle.FluentValidation.Internal.ValidatorRegistrationCatalog(services);
+        Assert.Equal(typeof(SearchValidator), catalog.LastImplementationType(typeof(IValidator<Search>)));
+    }
+#endif
+
     [Fact]
     public async Task Query_and_form_names_follow_binding_metadata_and_optional_ancestors_remain_optional()
     {

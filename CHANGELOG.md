@@ -4,11 +4,17 @@
 
 对照版本为 Git 标签 `v1.5.4`（`5885940`）。本节包含当前候选工作区的变化。[发布说明](docs/release-notes-1.6.0-rc.1.md)列出安装方式、升级决策和验收范围。
 
+- .NET 8、9、10 可选用 FluentValidation 11 或 12。默认验证器查找会跳过带键注册。
+- Knife4j、Scalar 与 Aggregation 新增 net8.0、net9.0 程序集。三个 UI 可共用本地文档及聚合分组，沿用现有授权和 CSP 配置。
+- `DotNetCore.SourceLink.Environment` 仅供库自身构建使用，消费项目不再自动引入该包及其构建设置。
+- `UseCdn()` 在运行时选择默认前端版本，显式版本保持优先。旧调用方需重新编译一次。
+- 核心包新增 .NET 8、9 专用资产，Swagger UI 在 .NET 8/9 和 .NET 10 上分别使用 5.33.3 和 5.34.1。支持新版独立 OAuth 回调脚本。多目标项目请核对[依赖矩阵](docs/upgrade-guide.md#swagger-ui-组件版本)。
+
 ### 升级时需要处理
 
 | 适用场景 | 行为变化 | 迁移动作 |
 | --- | --- | --- |
-| 直接引用 Swashbuckle 或 OpenAPI | Swashbuckle.AspNetCore 从 6.4.0 升至 7.3.2，核心使用 Microsoft.OpenApi.Readers 1.6.30 | 核对显式版本约束，重新编译自定义过滤器，比较生成文档 |
+| 直接引用 Swashbuckle 或 OpenAPI | Swashbuckle.AspNetCore 从 6.4.0 升至 7.3.2 或 8.1.4，.NET 8/9/10 宿主可显式选用 9.0.6。Readers 使用 1.6.30 | 核对显式版本约束，重新编译自定义过滤器，比较生成文档 |
 | 独立文档登录 | 旧 Cookie 与账号的 `Token` 属性不再作为登录凭据。登录和退出 POST 校验防伪令牌，GET 退出只显示确认页 | 通知用户重新登录，更新自动化登录、退出流程 |
 | Swagger UI 保存业务凭据 | v3 存储按文档隔离，不恢复旧键。OAuth 仅保留允许的授权字段 | 重新输入 API Token。确需跨文档共享时显式设置 `ShareBetweenDocuments` |
 | 多认证方案 | `ShowAuthorizeInfo()` 仅在唯一方案时自动选取。歧义或缺失的映射可能使文档生成失败 | 显式配置默认方案、方案映射或选择器，用 `MapPolicyScopes` 声明作用域 |

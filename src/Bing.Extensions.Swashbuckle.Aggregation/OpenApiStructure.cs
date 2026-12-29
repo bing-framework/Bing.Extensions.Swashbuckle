@@ -15,10 +15,42 @@ internal static class OpenApiStructure
     };
     internal enum Kind { Schema, Path, Operation, Parameter, Header, Response, RequestBody, Media, Example, Link, Callback, SecurityScheme, Encoding }
 
-    internal static readonly JsonDocumentOptions JsonOptions = new()
+    internal static JsonObject ParseJson(string text)
     {
-        AllowDuplicateProperties = false, MaxDepth = DocumentStructureGuard.MaximumDepth
-    };
+#if NET10_0_OR_GREATER
+        return JsonNode.Parse(text, documentOptions: new JsonDocumentOptions
+        {
+            AllowDuplicateProperties = false, MaxDepth = DocumentStructureGuard.MaximumDepth
+        }) as JsonObject ?? throw new JsonException();
+#else
+        // 旧版运行时没有内置重复键检查。比较解码后的属性名，避免重写原始数值。
+        var root = JsonSerializer.Deserialize<JsonElement>(text, JsonOptions);
+        if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
+        CheckNames(root);
+        return JsonObject.Create(root)!;
+#endif
+    }
+
+#if !NET10_0_OR_GREATER
+    private static readonly JsonSerializerOptions JsonOptions = new() { MaxDepth = DocumentStructureGuard.MaximumDepth };
+
+    private static void CheckNames(JsonElement node)
+    {
+        if (node.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in node.EnumerateObject())
+            {
+                if (!names.Add(property.Name)) throw new JsonException();
+                CheckNames(property.Value);
+            }
+        }
+        else if (node.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in node.EnumerateArray()) CheckNames(item);
+        }
+    }
+#endif
 
     internal static bool IsVersion(string? version, string family) =>
         version != null && version.StartsWith(family + ".", StringComparison.Ordinal) && version.Length > family.Length + 1 &&

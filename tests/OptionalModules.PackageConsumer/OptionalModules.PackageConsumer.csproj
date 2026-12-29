@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <TargetFrameworks>net6.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net6.0;net8.0;net9.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -9,8 +9,8 @@
   <ItemGroup>
     <PackageReference Include="Bing.Extensions.Swashbuckle" Version="$(TestPackageVersion)" />
     <PackageReference Include="Bing.Extensions.Swashbuckle.Scalar" Version="$(TestPackageVersion)" />
-    <PackageReference Include="Bing.Extensions.Swashbuckle.Aggregation" Version="$(TestPackageVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
-    <PackageReference Include="Bing.Extensions.Swashbuckle.Knife4j" Version="$(TestPackageVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="Bing.Extensions.Swashbuckle.Aggregation" Version="$(TestPackageVersion)" Condition="'$(TargetFramework)' != 'net6.0'" />
+    <PackageReference Include="Bing.Extensions.Swashbuckle.Knife4j" Version="$(TestPackageVersion)" Condition="'$(TargetFramework)' != 'net6.0'" />
     <PackageReference Include="Bing.Extensions.Swashbuckle.Scalar.Assets" Version="$(TestPackageVersion)" Condition="'$(TestUIAssets)' == 'true'" />
     <PackageReference Include="Bing.Extensions.Swashbuckle.Knife4j.Assets" Version="$(TestPackageVersion)" Condition="'$(TestUIAssets)' == 'true'" />
     <None Update="scalar-fixture.js" CopyToOutputDirectory="PreserveNewest" />

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bing.Swashbuckle;
 using Bing.Swashbuckle.Core.Authorization;
 using Bing.Swashbuckle.Knife4j;
@@ -193,7 +194,7 @@ public sealed class Knife4jTests : IDisposable
             .GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("example");
         using var response = await client.PostAsJsonAsync("/tenant/api/inventory", example);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(JsonElement.DeepEquals(example, await response.Content.ReadFromJsonAsync<JsonElement>()));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(example.GetRawText()), await response.Content.ReadFromJsonAsync<JsonNode>()));
     }
 
     [Fact]
@@ -312,7 +313,7 @@ public sealed class Knife4jTests : IDisposable
         var scenario = mode?.ToString() ?? "Off";
         var jar = Environment.GetEnvironmentVariable("BING_KNIFE4J_JAR");
         var script = Environment.GetEnvironmentVariable("BING_KNIFE4J_BROWSER");
-        var evidence = Environment.GetEnvironmentVariable("BING_KNIFE4J_EVIDENCE");
+        var evidence = Path.Combine(Environment.GetEnvironmentVariable("BING_KNIFE4J_EVIDENCE"), $"net{Environment.Version.Major}.0");
         if (openApi31) evidence = Path.Combine(evidence, namedExamples ? "named" : "oas31");
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -326,6 +327,8 @@ public sealed class Knife4jTests : IDisposable
         app.UsePathBase("/tenant");
         app.UseSwaggerExWithKnife4jGroups(jar);
         app.MapControllers();
+        // Edge 会自动请求站点图标。由测试宿主响应，避免把 404 误报为 UI 加载失败。
+        app.MapGet("/favicon.ico", () => Results.NoContent()).ExcludeFromDescription();
         await app.StartAsync();
         using var process = Process.Start(new ProcessStartInfo("node")
         {

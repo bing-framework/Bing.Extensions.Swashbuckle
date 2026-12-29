@@ -32,7 +32,7 @@ internal sealed class SwaggerDocumentMerger(ISwaggerDocumentAggregator aggregato
                 DocumentStructureGuard.Validate(text, cancellationToken);
                 var root = document.ContentType.Split(';')[0] switch
                 {
-                    "application/json" => JsonNode.Parse(text, documentOptions: JsonOptions) as JsonObject ?? throw new JsonException(),
+                    "application/json" => ParseJson(text),
                     "application/yaml" => OpenApiYaml.Read(text, configuration.MaxDocumentBytes, cancellationToken),
                     _ => throw new JsonException()
                 };

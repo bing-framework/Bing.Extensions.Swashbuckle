@@ -134,13 +134,25 @@ public static class SwaggerUIExtensions
     #region UseCdn(配置CDN)
 
     /// <summary>
-    /// 配置CDN
+    /// 当前目标框架默认使用的 Swagger UI 前端版本。
+    /// </summary>
+#if NET10_0
+    private const string SwaggerUiVersion = "5.34.1";
+#elif NET8_0_OR_GREATER
+    private const string SwaggerUiVersion = "5.33.3";
+#else
+    private const string SwaggerUiVersion = "5.22.0";
+#endif
+
+    /// <summary>
+    /// 设置 Swagger UI 样式、脚本和预设脚本的 CDN 地址。
     /// </summary>
     /// <param name="options">SwaggerUI选项</param>
     /// <param name="cdnDomain">CDN域名</param>
-    /// <param name="version">Swagger UI 版本</param>
-    public static void UseCdn(this SwaggerUIOptions options, string cdnDomain = "https://unpkg.com", string version = "5.22.0")
+    /// <param name="version">Swagger UI 前端版本，省略时由运行时加载的扩展程序集选择。</param>
+    public static void UseCdn(this SwaggerUIOptions options, string cdnDomain = "https://unpkg.com", string version = null)
     {
+        version ??= SwaggerUiVersion;
         var baseUrl = $"{cdnDomain.TrimEnd('/')}/swagger-ui-dist@{version}";
         options.StylesPath = $"{baseUrl}/swagger-ui.css";
         options.ScriptBundlePath = $"{baseUrl}/swagger-ui-bundle.js";

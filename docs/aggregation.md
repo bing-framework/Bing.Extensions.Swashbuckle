@@ -2,7 +2,7 @@
 
 > 2026-12-02 后续修复：**R06 / CLOSED**。已在递归 DOM 构建前增加事件流结构预算；Aggregation 69/69 与 5 个独立进程探针通过。原 58/58 和 [复审缺陷记录](implementation-reaudit-2026-12-02.md) 保留为历史证据，当前结果见 [闭环报告](optimization-closure-2026-12-02.md)。
 
-本可选包仅支持 net10.0，提供多个独立文档入口。该入口保留原文档的 paths、servers、schema、operationId 和引用。[显式网关合并](aggregation-merge.md) 与 [租户文档隔离](tenant-documents.md) 使用独立注册和入口；不依赖 Ocelot，不改变核心包依赖。
+本可选包支持 net8.0、net9.0 和 net10.0，提供多个独立文档入口。该入口保留原文档的 paths、servers、schema、operationId 和引用。[显式网关合并](aggregation-merge.md) 与 [租户文档隔离](tenant-documents.md) 使用独立注册和入口；不依赖 Ocelot，不改变核心包依赖。
 
 需要同时保留自动生成的本地文档与聚合入口时，使用 [AddAggregatedDocument 和默认分组](ui-assets.md#常用配置及聚合) 统一接入 Swagger UI、Knife4j 和 Scalar。
 
@@ -155,10 +155,10 @@ dotnet build src/Bing.Extensions.Swashbuckle.Aggregation/Bing.Extensions.Swashbu
 dotnet pack src/Bing.Extensions.Swashbuckle.Aggregation/Bing.Extensions.Swashbuckle.Aggregation.csproj -c Release --no-build --no-restore
 ```
 
-新包仅目标 net10.0，依赖 `Microsoft.AspNetCore.App` 与 `Microsoft.OpenApi.Readers` 1.6.30，不引用核心包。项目复用现有版本与打包元数据，包含根 README，XML 文档写入 obj。solution、整体包消费和跨模块验证由主线程统一集成。
+三个目标均依赖 `Microsoft.AspNetCore.App` 与 `Microsoft.OpenApi.Readers` 1.6.30，不引用核心包。各目标使用相同的 JSON 重复键规则、结构预算和 Consul 响应上限（1 MiB）。
 
 上述为原实现轮记录。本轮新增 11 个结构预算测试，完整 Aggregation 69/69 通过。`eng/verify-aggregation-boundaries.ps1` 在最多 30 秒的独立子进程中分别验证合法文档、深度 16384 的 JSON/YAML、循环别名和超预算别名；5/5 通过，异常输入返回 InvalidDocument，进程退出码为 0，未发生超时。证据位于 `artifacts/optimization-20261202/aggregation` 与 `parser-probe`。
 
-新包经隔离缓存的实际 nupkg 消费者验证成功文档拉取及未知服务拒绝；CI 同时执行消费者与解析进程边界门禁。运行 `pwsh -File eng/verify-optional-package-consumer.ps1` 可独立打包验证；运行 `pwsh -File eng/verify-aggregation-boundaries.ps1` 可验证进程存活边界。包 consumer 使用 allow policy 和脚本 fixture，真实授权及 Scalar 浏览器由其他测试覆盖。
+新包经隔离缓存的实际 nupkg 消费者验证成功文档拉取及未知服务拒绝；CI 同时执行消费者与解析进程边界门禁。运行 `pwsh -File eng/verify-optional-package-consumer.ps1` 可独立打包验证；运行 `pwsh -File eng/verify-aggregation-boundaries.ps1` 可验证进程存活边界。两个脚本都可用 -Framework 选择 net8.0、net9.0 或 net10.0，默认 net10.0。包 consumer 使用 allow policy 和脚本 fixture，真实授权及 Scalar 浏览器由其他测试覆盖。
 
 R06 本地实现状态为 CLOSED。服务级静态凭据、不改写引用以及有界同步语义解析不能中途抢占仍是明确边界。真实部署的 DNS/TLS、宿主登录和远程 CI 必须单独验收。

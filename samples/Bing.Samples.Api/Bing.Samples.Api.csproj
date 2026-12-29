@@ -21,9 +21,4 @@
 		<Folder Include="Models\Responses\" />
 	</ItemGroup>
 
-	<ItemGroup>
-	  <PackageReference Update="Swashbuckle.AspNetCore.Annotations" Version="7.3.2" />
-	  <PackageReference Update="Swashbuckle.AspNetCore.Newtonsoft" Version="7.3.2" />
-	</ItemGroup>
-
 </Project>

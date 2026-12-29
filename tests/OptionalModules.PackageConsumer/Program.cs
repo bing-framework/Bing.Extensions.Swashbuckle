@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Bing.Swashbuckle;
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
 using Bing.Swashbuckle.Aggregation;
 using Bing.Swashbuckle.Knife4j;
 #endif
@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.OpenApi.Models;
 
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
 if (args is ["--ui", var ui])
 {
     await BrowserHost.RunAsync(ui);
@@ -38,7 +38,7 @@ try
     {
         typeof(SwaggerExOptions).Assembly,
         typeof(ScalarReferenceExtensions).Assembly,
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
         typeof(SwaggerAggregationOptions).Assembly,
         typeof(Knife4jExtensions).Assembly
 #endif
@@ -60,7 +60,7 @@ try
         Require(hash == candidate.GetProperty("assemblySha256").GetString(), $"Loaded {name} differs from the candidate nupkg.");
         assemblies.Add(new { name, path = assembly.Location, sha256 = hash, matchedCandidate = true });
     }
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
     foreach (var file in new[] { "knife4j-host.js", "knife4j-host.css" })
     {
         using var resource = typeof(Knife4jExtensions).Assembly.GetManifestResourceStream("Knife4j." + file);
@@ -71,7 +71,7 @@ try
 
     var upstreamBuilder = LoopbackBuilder();
     await using var upstream = upstreamBuilder.Build();
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
     var upstreamBytes = Encoding.UTF8.GetBytes("""
         {"openapi":"3.1.0","info":{"title":"optional-package-upstream","version":"v1"},
          "paths":{"/api/ping":{"get":{"responses":{"200":{"description":"ok"}}}}},
@@ -113,7 +113,7 @@ try
         generator.SwaggerDoc("v1", new OpenApiInfo { Title = "optional-package-core", Version = "v1" }));
     builder.Services.AddSwaggerCaching(options => options.RestorationMode = SwaggerCacheRestorationMode.ObjectGraph);
     builder.Services.AddSwaggerDocumentPreparation<ConsumerPreparation>();
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
     builder.Services.AddReloadableSwaggerDocumentAggregation(options =>
     {
         options.Services.Add("registered", new SwaggerAggregationService { DocumentUri = new Uri(upstreamAddress + "/openapi.json") });
@@ -134,7 +134,7 @@ try
     var scriptPath = Path.Combine(AppContext.BaseDirectory, "scalar-fixture.js");
     app.UseSwaggerExWithScalar(scriptPath);
     app.MapGet("/package-ping", () => Results.Ok(new { marker = "optional-package-core" }));
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
     app.MapSwaggerDocumentAggregation("PackageConsumer");
     app.MapSwaggerDocumentMerge("PackageConsumer");
 #endif
@@ -188,7 +188,7 @@ try
         });
         Record("core-swagger", response, bytes);
     }
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
     using (var response = await client.GetAsync("/swagger/aggregation/registered"))
     {
         var bytes = await response.Content.ReadAsByteArrayAsync();
@@ -268,7 +268,7 @@ try
     Require(await app.Services.PublishSwaggerAsync(publication, "v1", TimeSpan.FromMinutes(1)) && publication.TryGet("v1", out var published)
         && published.ReadDocument().Info.Title == "optional-package-core" && ConsumerPreparation.Disposed == 2, "Async snapshot publication failed.");
     checks.Add(new { name = "async-build-publication", passed = true, transport = "public-package-api" });
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
     var tenantStore = app.Services.GetRequiredService<SwaggerTenantDocumentStore>();
     var partition = new SwaggerTenantContext("tenant-a", "read", "1", "1");
     var tenantDocument = await tenantStore.GetDocumentAsync(partition, "v1");
@@ -354,7 +354,7 @@ internal sealed class ConsumerPreparation : ISwaggerDocumentPreparation, IAsyncD
     public async ValueTask DisposeAsync() { await Task.Yield(); Interlocked.Increment(ref Disposed); }
 }
 
-#if NET10_0_OR_GREATER
+#if NET8_0_OR_GREATER
 internal sealed class ConsumerTenantSource : ISwaggerTenantDocumentSource
 {
     public Task<byte[]> BuildAsync(SwaggerTenantContext tenant, string documentName, CancellationToken token) =>

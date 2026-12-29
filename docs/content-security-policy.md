@@ -76,11 +76,13 @@ options.ContentSecurityPolicy = new SwaggerContentSecurityPolicyOptions
 | 页面 / 固定资产 | script-src | style-src | 实际验证 |
 | --- | --- | --- | --- |
 | 登录 / 退出确认 | 无内联脚本 | 固定 CSS nonce/hash，无 style 属性 | Nonce、Hash；桌面/390px 登录截图 |
-| Swashbuckle 7.3.2 自带 Swagger UI 5.20.1 | 同源外部脚本，无 unsafe-eval/unsafe-inline | 模板与 SVG 固定 hash，无 unsafe-inline | 两模式；授权、业务请求、Token 刷新恢复、恶意文档、OAuth 弹窗、退出 |
+| Swagger UI 5.20.1（.NET 6）、5.33.3（.NET 8/9）、5.34.1（.NET 10） | 同源外部脚本，无 unsafe-eval/unsafe-inline | 模板与 SVG 固定 hash，无 unsafe-inline | 两模式；授权、业务请求、Token 刷新恢复、恶意文档、OAuth 弹窗、退出 |
 | Scalar 1.86.1 本地 standalone | 同源外部脚本，无 unsafe-eval/unsafe-inline | 宿主显式配置 elem/attr inline 例外 | 两模式；CodeMirror、原生 Token、请求 401→200→401、退出资源保护 |
 | 其他 UI/CDN/第三方版本 | 宿主定制 | 需要重新清点动态样式 | 未宣称兼容 |
 
-Core 编译目标为 netstandard2.0 / netcoreapp3.1 / net5.0 / net6.0 / net10.0，Core 行为测试覆盖 net6/net10。2026-12-03 Scalar 增加 net6，当前为 net6/net10；两个服务端目标均在固定 Chromium 完成 nonce/hash 实际浏览器回归，共四组。新证据位于 `artifacts/continuation-20261203/csp-net6-nonce`、`csp-net6-hash`、`csp-net10-nonce`、`csp-net10-hash`。其他旧框架编译成功不等于 O07 的旧运行时浏览器实测。
+2026-12-29 的 Edge 浏览器检查覆盖 .NET 6、8、9、10 的 Nonce 和 Hash 模式。.NET 8、9 使用隔离的示例宿主，引用本地核心包并复用现有浏览器断言。仓库常规 CSP 工作流仍运行 .NET 6、10 示例。新版回调脚本由 SwaggerUI 包单独提供，旧版从 HTML 提取。两者在严格模式下均通过同源 `resources/csp-oauth2.js` 加载。
+
+核心包提供[七个编译目标](upgrade-guide.md#swagger-ui-组件版本)，行为测试覆盖 .NET 6、8、9、10。2026-12-03 的 Scalar 回归使用固定 Chromium 验证了 .NET 6、10 两个宿主，历史证据位于 `artifacts/continuation-20261203/csp-net6-nonce`、`csp-net6-hash`、`csp-net10-nonce`、`csp-net10-hash`。其他旧框架编译成功不等于 O07 的旧运行时浏览器实测。
 
 原 O07 记录的实际浏览器为 Playwright 1.62.1 固定 Chromium 151.0.7922.34，以及本机 Edge 158.0.4370.45；当时两者均通过 Nonce / Hash。Edge 在解析恶意文档的 `onerror` 期间会额外记录 CSP 拒绝，即使净化后 DOM 已删除该属性。因此测试把正常流程、恶意文档和主动策略负例分别记录；正常流程仍要求零违规，不把攻击被拒绝算作兼容失败。12 月 3 日的两目标新矩阵只使用上述固定 Chromium，没有把旧 Edge 证据描述为新目标实测。
 

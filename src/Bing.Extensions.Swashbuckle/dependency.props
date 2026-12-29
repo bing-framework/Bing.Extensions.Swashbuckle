@@ -1,7 +1,9 @@
 <Project>
+	<Import Project="../../asset/props/swashbuckle.props" />
 	<ItemGroup>
-		<PackageReference Include="Swashbuckle.AspNetCore" Version="7.3.2" />
-        <PackageReference Include="Microsoft.OpenApi.Readers" Version="1.6.30" />
+		<PackageReference Include="Swashbuckle.AspNetCore" Version="$(SwashbuckleVersion)" />
+		<PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="$(SwaggerUIVersion)" Condition="'$(SwaggerUIVersion)' != ''" />
+		<PackageReference Include="Microsoft.OpenApi.Readers" Version="$(MicrosoftOpenApiReadersVersion)" />
 	</ItemGroup>
 
 	<ItemGroup Condition=" '$(TargetFramework)' == 'netstandard2.0' ">
@@ -15,12 +17,7 @@
 		<PackageReference Include="Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer" Version="4.2.0" />
 	</ItemGroup>
 
-	<ItemGroup Condition=" '$(TargetFramework)' == 'net5.0' ">
-		<FrameworkReference Include="Microsoft.AspNetCore.App" />
-		<PackageReference Include="Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer" Version="5.0.0" />
-	</ItemGroup>
-
-	<ItemGroup Condition=" '$(TargetFramework)' == 'net6.0' ">
+	<ItemGroup Condition=" '$(TargetFramework)' == 'net5.0' Or '$(TargetFramework)' == 'net6.0' Or '$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0' ">
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 		<PackageReference Include="Microsoft.AspNetCore.Mvc.Versioning.ApiExplorer" Version="5.0.0" />
 	</ItemGroup>

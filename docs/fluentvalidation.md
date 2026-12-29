@@ -149,7 +149,9 @@ dotnet run --project samples/Bing.Samples.FluentValidation/Bing.Samples.FluentVa
 | 目标框架 | 示例 FluentValidation 版本 | 说明 |
 | --- | --- | --- |
 | netstandard2.0、netcoreapp3.1、net5.0、net6.0 | 11.12.0 | 适配器旧目标使用 FluentValidation 11 API 兼容范围 |
-| net10.0 | 11.12.0 或 12.2.0 | 适配器使用 FV 11/12 公开元数据 API 子集；示例使用 12.2.0 |
+| net8.0、net9.0、net10.0 | 11.12.0 或 12.2.0 | net9.0 复用 net8.0 适配程序集，宿主可直接引用 FV 12 |
+
+适配器在 .NET 8 及以上识别带键的服务注册。查找默认验证器时会跳过带键注册，避免覆盖普通注册。
 
 安装适配包后，显式注册 `IValidator<T>` 并调用 `AddSwaggerFluentValidation`；仅安装包或仅注册验证器不会自动把规则写入文档。已有 MVC 自动验证、Minimal API 验证、缓存与导出配置仍由宿主负责。把默认规则集用于 Create、具名规则集用于 Update 时，运行时 `ValidateAsync` 与 `SelectOperation` 必须保持一致。默认 Required 推导关闭；旧文档中若依赖自动推导字段必填，应先核对其 JSON 缺失字段绑定行为，再逐字段启用 `InferRequiredFor`。
 
@@ -171,4 +173,4 @@ dotnet samples/Bing.Samples.FluentValidation/bin/Release/net10.0/Bing.Samples.Fl
 ./eng/verify-fluentvalidation-sdk.ps1
 ```
 
-浏览器依赖沿用 `tests/browser` 的 npm lockfile（首次执行 `npm ci`、`npx playwright install chromium`）。打包后使用 `eng/verify-fluentvalidation-consumer.ps1` 指定 `-Framework` 和 `-FluentValidationVersion` 验证真实包引用。五目标构建、FV 主版本测试和旧运行时消费者由独立 [CI workflow](../.github/workflows/fluentvalidation.yml) 报告；本地证据及尚未执行的外部门禁见 [执行状态](fluentvalidation-status.md)。
+浏览器依赖沿用 `tests/browser` 的 npm lockfile（首次执行 `npm ci`、`npx playwright install chromium`）。打包后使用 `eng/verify-fluentvalidation-consumer.ps1` 指定 `-Framework` 和 `-FluentValidationVersion` 验证真实包引用。六目标构建、FV 主版本测试和旧运行时消费者由独立 [CI workflow](../.github/workflows/fluentvalidation.yml) 报告；本地证据及尚未执行的外部门禁见 [执行状态](fluentvalidation-status.md)。

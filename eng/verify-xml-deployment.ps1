@@ -33,7 +33,7 @@ function Get-SourceScope {
     $paths = @(
         Get-ChildItem -LiteralPath (Join-Path $repoRoot 'src/Bing.Extensions.Swashbuckle/Bing/Swashbuckle/XmlComments') -File -Filter '*.cs'
         Get-ChildItem -LiteralPath (Join-Path $repoRoot 'tests/XmlDeploymentProbe') -File -Filter '*.cs'
-        Get-Item -LiteralPath $projectPath, (Join-Path $repoRoot 'eng/verify-xml-deployment.ps1')
+        Get-Item -LiteralPath $projectPath, (Join-Path $repoRoot 'eng/verify-xml-deployment.ps1'), (Join-Path $repoRoot 'asset/props/swashbuckle.props')
     )
     @($paths | Sort-Object FullName | ForEach-Object {
         [ordered]@{

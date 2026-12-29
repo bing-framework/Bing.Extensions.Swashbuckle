@@ -24,7 +24,7 @@ app.UseSwaggerEx(options =>
 });
 ```
 
-同时使用三个界面需要 .NET 10。保留原 Swagger UI 入口，默认另外两个入口是 /swagger/resources/knife4j/ 和 /swagger/resources/scalar/。
+.NET 8、9、10 均可同时启用三个界面。保留原 Swagger UI 入口，默认另外两个入口是 /swagger/resources/knife4j/ 和 /swagger/resources/scalar/。
 
 ## 常用配置及聚合
 
