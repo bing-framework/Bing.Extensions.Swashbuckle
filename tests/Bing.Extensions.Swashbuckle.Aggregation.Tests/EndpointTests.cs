@@ -79,7 +79,11 @@ public class EndpointTests
                 _ => Response()
             };
         });
-        await using var app = await Start(handler, options => { options.MaxResponseBytes = 64; options.Timeout = TimeSpan.FromMilliseconds(100); });
+        await using var app = await Start(handler, options =>
+        {
+            options.MaxResponseBytes = 64;
+            if (scenario == "timeout") options.Timeout = TimeSpan.FromMilliseconds(100);
+        });
         using var request = new HttpRequestMessage(HttpMethod.Get, "/swagger/aggregation/" + (scenario == "missing" ? "missing" : "orders"));
         request.Headers.Add("X-Test-Identity", "allowed");
 

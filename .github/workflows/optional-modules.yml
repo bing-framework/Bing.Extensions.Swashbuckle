@@ -71,7 +71,20 @@ jobs:
       - name: Test Aggregation module and browser discovery
         env:
           BING_AGGREGATION_BROWSER: ${{ github.workspace }}/tests/browser/aggregation-discovery.cjs
-        run: dotnet test tests/Bing.Extensions.Swashbuckle.Aggregation.Tests -c Release --logger trx --results-directory artifacts/optional-tests/Aggregation
+        run: |
+          $results = 'artifacts/optional-tests/Aggregation'
+          dotnet test tests/Bing.Extensions.Swashbuckle.Aggregation.Tests -c Release -p:TestTfmsInParallel=false --logger trx --results-directory $results
+          if ($LASTEXITCODE -ne 0) {
+            foreach ($file in Get-ChildItem $results -Filter *.trx) {
+              $report = [xml](Get-Content -LiteralPath $file.FullName -Raw)
+              foreach ($test in $report.TestRun.Results.UnitTestResult) {
+                if ($test.outcome -eq 'Failed') {
+                  Write-Output "::error::$($file.Name) $($test.testName)"
+                }
+              }
+            }
+            throw 'Aggregation tests failed.'
+          }
       - name: Audit Scalar dependencies
         run: python eng/verify-audit.py src/Bing.Extensions.Swashbuckle.Scalar/Bing.Extensions.Swashbuckle.Scalar.csproj artifacts/optional-audit-Scalar.json
       - name: Audit Knife4j dependencies

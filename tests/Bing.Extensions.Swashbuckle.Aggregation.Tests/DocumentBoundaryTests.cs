@@ -15,7 +15,10 @@ public class DocumentBoundaryTests
     {
         var body = new BlockingReadStream();
         var handler = new RecordingHandler(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) });
-        using var aggregator = Create(handler, options => options.Timeout = TimeSpan.FromMilliseconds(250));
+        using var aggregator = Create(handler, options =>
+        {
+            if (!cancelCaller) options.Timeout = TimeSpan.FromMilliseconds(250);
+        });
         using var caller = new CancellationTokenSource();
         var pending = aggregator.GetDocumentAsync("orders", caller.Token);
         await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));

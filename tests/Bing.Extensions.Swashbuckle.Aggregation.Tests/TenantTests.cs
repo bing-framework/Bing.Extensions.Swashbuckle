@@ -167,7 +167,10 @@ public class TenantTests
     public async Task Rejected_builds_release_scope_without_publishing(string fault)
     {
         var state = new State { Wait = fault is "cancel" or "timeout", Invalid = fault == "invalid", Oversize = fault == "oversize", DisposeFail = fault == "dispose" };
-        await using var provider = Provider(state, configure: o => o.BuildTimeout = TimeSpan.FromMilliseconds(100));
+        await using var provider = Provider(state, configure: options =>
+        {
+            if (fault == "timeout") options.BuildTimeout = TimeSpan.FromMilliseconds(100);
+        });
         var store = provider.GetRequiredService<SwaggerTenantDocumentStore>();
         using var cts = new CancellationTokenSource();
         var pending = store.GetDocumentAsync(Tenant("a"), "v1", cts.Token);
