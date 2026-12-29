@@ -1,0 +1,12 @@
+{
+  "openApi": "1.6.30",
+  "frameworks": {
+    "netstandard2.0": { "generator": "7.3.2", "ui": null },
+    "netcoreapp3.1":  { "generator": "7.3.2", "ui": null },
+    "net5.0":         { "generator": "7.3.2", "ui": null },
+    "net6.0":         { "generator": "7.3.2", "ui": null },
+    "net8.0":         { "generator": "8.1.4", "ui": "10.3.1" },
+    "net9.0":         { "generator": "8.1.4", "ui": "10.3.1" },
+    "net10.0":        { "generator": "8.1.4", "ui": "11.0.1" }
+  }
+}

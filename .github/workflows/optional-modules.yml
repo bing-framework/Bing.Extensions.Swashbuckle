@@ -102,6 +102,9 @@ jobs:
           foreach ($tfm in 'net8.0','net9.0','net10.0') {
             ./eng/verify-optional-package-consumer.ps1 -Framework $tfm -BrowserUI -SkipPack -PackageDirectory artifacts/packages
           }
+          ./eng/pack-candidate.ps1 -Archive
+      - name: Rehearse the published-package checks using local candidates
+        run: python eng/verify-published-packages.py --rehearse
       - name: Verify aggregation parser process boundaries
         shell: pwsh
         run: |
@@ -121,4 +124,8 @@ jobs:
             artifacts/packages/*.nupkg
             artifacts/packages/*.snupkg
             artifacts/packages/candidate-*.json
+            artifacts/packages/Bing.Extensions.Swashbuckle.*.zip
+            artifacts/packages/Bing.Extensions.Swashbuckle.*.zip.sha256
+            artifacts/consumption-*/result.json
+            artifacts/consumption-*/consumer-result.json
             artifacts/aggregation-boundaries

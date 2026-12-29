@@ -12,16 +12,18 @@ $ErrorActionPreference = 'Stop'
 $assets = Get-Content -LiteralPath $AssetsFile -Raw | ConvertFrom-Json -AsHashtable
 $target = $assets.targets[$Framework]
 $cache = @($assets.packageFolders.Keys)[0]
-$modern = $Framework -in 'net8.0','net9.0','net10.0'
-if (!$SwashbuckleVersion) { $SwashbuckleVersion = if ($modern) { '8.1.4' } else { '7.3.2' } }
-$ui = if ($Framework -eq 'net10.0') { '11.0.1' } elseif ($modern) { '10.3.1' } else { '7.3.2' }
+$versions = Get-Content -LiteralPath "$PSScriptRoot/swashbuckle-versions.json" -Raw | ConvertFrom-Json
+$row = $versions.frameworks.$Framework
+if (!$row) { throw "Missing Swashbuckle versions for $Framework" }
+if (!$SwashbuckleVersion) { $SwashbuckleVersion = $row.generator }
+$ui = $row.ui ?? $row.generator
 $expected = @(
     "Swashbuckle.AspNetCore/$SwashbuckleVersion"
     "Swashbuckle.AspNetCore.SwaggerGen/$SwashbuckleVersion"
     "Swashbuckle.AspNetCore.Swagger/$SwashbuckleVersion"
     "Swashbuckle.AspNetCore.SwaggerUI/$ui"
-    'Microsoft.OpenApi/1.6.30'
-    'Microsoft.OpenApi.Readers/1.6.30'
+    "Microsoft.OpenApi/$($versions.openApi)"
+    "Microsoft.OpenApi.Readers/$($versions.openApi)"
 )
 $packages = @{ 'Bing.Extensions.Swashbuckle' = $Framework }
 if ($FluentValidationVersion) {

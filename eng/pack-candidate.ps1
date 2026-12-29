@@ -1,14 +1,17 @@
 #requires -Version 7
-param([switch] $Publish, [switch] $VerifyOnly)
-if ($Publish -and $VerifyOnly) { throw "Choose either -Publish or -VerifyOnly." }
+[CmdletBinding()]
+param([switch] $Publish, [switch] $VerifyOnly, [switch] $Archive)
+if (($Publish -and $VerifyOnly) -or ($Archive -and ($Publish -or $VerifyOnly))) {
+    throw 'Choose only one of -Publish, -VerifyOnly or -Archive.'
+}
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $feed = Join-Path $root 'artifacts/packages'
-$ids = 'Bing.Extensions.Swashbuckle', 'Bing.Extensions.Swashbuckle.FluentValidation',
-       'Bing.Extensions.Swashbuckle.Scalar', 'Bing.Extensions.Swashbuckle.Knife4j',
-       'Bing.Extensions.Swashbuckle.Aggregation',
-       'Bing.Extensions.Swashbuckle.Knife4j.Assets', 'Bing.Extensions.Swashbuckle.Scalar.Assets'
+$coreId = 'Bing.Extensions.Swashbuckle'
+$adapters = "$coreId.FluentValidation", "$coreId.Scalar", "$coreId.Knife4j"
+$ids = @($coreId) + $adapters + @("$coreId.Aggregation", "$coreId.Knife4j.Assets", "$coreId.Scalar.Assets")
+$versions = Get-Content -LiteralPath "$PSScriptRoot/swashbuckle-versions.json" -Raw | ConvertFrom-Json
 $version = dotnet msbuild "$root/src/$($ids[0])/$($ids[0]).csproj" -getProperty:PackageVersion -nologo
 if ($LASTEXITCODE) { throw 'Cannot read package version.' }
 
@@ -29,6 +32,30 @@ function Test-CandidatePackage([string] $path, [string] $id) {
         }
         # 以当前提交声明的框架和资源为准，避免为漏打文件的包生成有效清单。
         $props = ([xml](Get-Content -LiteralPath "$root/src/$id/$id.csproj" -Raw)).Project.PropertyGroup
+        $frameworks = $props.TargetFrameworks -split ';'
+        if ($path.EndsWith('.nupkg') -and ($id -eq $coreId -or $id -in $adapters)) {
+            foreach ($tfm in $frameworks) {
+                $group = @($metadata.dependencies.group | Where-Object { ([string]$_.targetFramework).TrimStart('.') -eq $tfm })
+                if ($group.Count -ne 1) { throw "Expected one dependency group for $id ($tfm) in $path" }
+                # 旧框架由 Swashbuckle 间接引入 UI，适配包则须指向本次发布的核心版本。
+                $requiredDeps = if ($id -eq $coreId) {
+                    $row = $versions.frameworks.$tfm
+                    if (!$row) { throw "Missing Swashbuckle versions for $tfm" }
+                    @{
+                        'Swashbuckle.AspNetCore' = $row.generator
+                        'Swashbuckle.AspNetCore.SwaggerUI' = $row.ui
+                        'Microsoft.OpenApi.Readers' = $versions.openApi
+                    }
+                } else { @{ $coreId = $version } }
+                foreach ($dep in $requiredDeps.GetEnumerator()) {
+                    $found = @($group[0].dependency | Where-Object { $_.id -eq $dep.Key })
+                    if (!$dep.Value -and !$found.Count) { continue }
+                    if (!$dep.Value -or $found.Count -ne 1 -or $found[0].version -cne $dep.Value) {
+                        throw "$id ($tfm) dependency mismatch for $($dep.Key): expected '$($dep.Value)', found '$($found.version)' in $path"
+                    }
+                }
+            }
+        }
         $required = if ($id.EndsWith('.Assets')) {
             $folder = "tools/BingUI/$($props.AssetFolder)"
             "buildTransitive/$id.targets"
@@ -36,7 +63,7 @@ function Test-CandidatePackage([string] $path, [string] $id) {
             "$folder/$($props.AssetName)"
             if ($props.AssetFolder -eq 'Scalar') { "$folder/THIRD_PARTY_NOTICES" }
         } else {
-            foreach ($tfm in ($props.TargetFrameworks -split ';')) {
+            foreach ($tfm in $frameworks) {
                 if ($path.EndsWith('.snupkg')) { "lib/$tfm/$id.pdb" }
                 else { "lib/$tfm/$id.dll"; "lib/$tfm/$id.xml" }
             }
@@ -60,7 +87,7 @@ function Get-CandidateHashes([string] $directory) {
     return $hashes
 }
 
-if (!$Publish -and !$VerifyOnly) {
+if (!$Publish -and !$VerifyOnly -and !$Archive) {
     $changes = git -C $root status --porcelain --untracked-files=normal
     if ($LASTEXITCODE -or $changes) { throw 'Build candidates from a clean Git checkout.' }
     # 先验证本次输出，避免同版本的历史文件补齐缺失的包。
@@ -88,6 +115,31 @@ foreach ($file in $actual.GetEnumerator()) {
     if ($expected[$file.Key] -cne $file.Value) { throw "Candidate changed: $($file.Key)" }
 }
 if ($VerifyOnly) { Write-Host "Verified $($actual.Count) candidate files for $version at $commit"; return }
+if ($Archive) {
+    $name = "$coreId.$version-$($commit.Substring(0, 7)).zip"
+    $path = Join-Path $feed $name
+    $temp = "$path.$([guid]::NewGuid()).tmp"
+    try {
+        $zip = [IO.Compression.ZipFile]::Open($temp, 'Create')
+        try {
+            foreach ($file in @([IO.Path]::GetFileName($manifest)) + $actual.Keys) {
+                $entry = $zip.CreateEntry($file, [IO.Compression.CompressionLevel]::NoCompression)
+                # 固定 ZIP 时间戳，让相同产物在复制后仍能重建相同的交付包。
+                $entry.LastWriteTime = [DateTimeOffset]'2000-01-01T00:00:00Z'
+                $stream = $entry.Open()
+                try { $stream.Write([IO.File]::ReadAllBytes("$feed/$file")) }
+                finally { $stream.Dispose() }
+            }
+        } finally { $zip.Dispose() }
+        $digest = (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash
+        Move-Item -LiteralPath $temp -Destination $path -Force
+        "$digest  $name" | Set-Content -LiteralPath "$path.sha256" -Encoding ascii
+        Write-Host "Archived $($actual.Count) candidate files and manifest in $path"
+    } finally {
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
+    }
+    return
+}
 Write-Host "Publish $($ids -join ', ') to nuget.org"
 if ((Read-Host 'Type the candidate version to confirm') -cne $version) { throw 'Version mismatch.' }
 $key = Read-Host 'NuGet API key' -MaskInput

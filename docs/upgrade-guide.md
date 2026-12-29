@@ -31,7 +31,26 @@
 
 请在干净的 Git 工作区生成候选包。打包、离线复核和发布时都会核对主包与符号包内的 ID、版本和 Git 提交，提交必须与当前 HEAD 一致。脚本按项目声明逐个检查各框架的 DLL、XML 和 PDB，同时核对资源包内的资源、许可文件及构建脚本。文件缺失或为空时会停止，即使清单哈希匹配。复核历史产物时请先使用对应提交的独立工作区。先按[资源包指南](ui-assets.md#从源码构建资源包)准备 BING_KNIFE4J_JAR 和 BING_SCALAR_SCRIPT。在仓库根目录使用 PowerShell 7 运行 `Publish.bat`，默认将七个主包和五个符号包写入 `artifacts/packages`，并生成 `candidate-<版本>.json` 记录十二个文件的 SHA-256。运行 `./eng/pack-candidate.ps1 -VerifyOnly` 可离线复核，不上传。验收后保留整套文件。再次打包会更新同版本清单，需重新确认产物。
 
+打包、复核、归档和发布都会检查实际交付的 NuGet 依赖组。FluentValidation、Scalar 和 Knife4j 必须为各目标框架声明与适配包同版的核心依赖。核心包的 Swashbuckle、Swagger UI 和 OpenAPI Readers 版本按[验收矩阵](../eng/swashbuckle-versions.json)检查。矩阵中 `ui` 为 `null` 表示由 Swashbuckle 间接引入同版 UI。升级依赖时，先核对[项目版本配置](../asset/props/swashbuckle.props)，再更新验收矩阵。即使 SHA-256 清单匹配，依赖组错配仍会中止操作。
+
+同一候选版本在本地重新打包后，已有 NuGet 缓存可能仍包含旧程序集。验证时使用独立目录，例如 `dotnet restore --packages <新的空目录>`，并在后续构建中使用 `--no-restore`。下方的消费验证脚本会自动隔离缓存。
+
+验收后运行 `./eng/pack-candidate.ps1 -Archive`，在 `artifacts/packages` 下生成 `Bing.Extensions.Swashbuckle.<版本>-<提交前七位>.zip` 和同名的 `.zip.sha256` 文件。归档只读取已复核的十二个包及清单，不重新构建或上传。对同一批文件重复归档时，文件时间戳变化不会影响 ZIP 校验值。可选模块 CI 也会把归档和校验文件附在 `optional-modules-evidence` 中。
+
 正式发布前需确认版本及验收结果。显式传入 `-Publish` 时，脚本直接校验现有文件，任一文件缺失或内容变化都会终止发布。校验通过后，确认版本并输入 API 密钥才会向 nuget.org 依次推送七个包。
+
+### 验证发布后的安装结果
+
+保留发布提交的工作区及 `artifacts/packages` 中的原始包和清单。以下命令需要 PowerShell 7、Python 3.9+ 和仓库指定的 .NET SDK，在仓库根目录运行。两条命令都只验证，不上传。
+
+| 时机 | 命令 | 通过标记 |
+|---|---|---|
+| 发布前演练 | `python eng/verify-published-packages.py --rehearse` | `REHEARSAL_PASS` |
+| 七个包均可从 NuGet.org 安装后 | `python eng/verify-published-packages.py` | `PUBLISHED_PASS` |
+
+演练从本地候选目录还原 Bing 包，其他依赖仍从 NuGet.org 下载。正式验证仅使用 NuGet.org，使用独立缓存锁定当前版本，核对包来源和内容，并用 `dotnet nuget verify --all` 验证签名。仓库签名文件不参与包内业务文件的逐字节比较。若某个包尚未可用，验证会停止，不使用旧版本或本地候选代替。
+
+两个模式都在 .NET 10 下构建并运行可选模块和 FluentValidation 消费项目，逐项目核对还原后的 Swashbuckle、Swagger、SwaggerGen、Swagger UI、OpenAPI 和 Readers 版本，并检查 UI 资源及许可文件是否复制到构建输出。每次运行会打印独立的 `artifacts/consumption-*` 目录。成功后查看 `result.json` 中的版本、提交、来源、包哈希、`dependencies` 和状态，HTTP 检查明细见 `consumer-result.json`。CI 只运行发布前演练。
 
 ## 重新生成客户端后的错误处理
 
